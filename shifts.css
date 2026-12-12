@@ -1,0 +1,54 @@
+﻿#editor{width:min(1160px,96vw);padding:20px;max-height:94vh}
+.editor-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(340px,1fr);gap:22px}
+#form{align-content:start}
+#form textarea{width:100%}
+#shift-picker{border-left:1px solid #dce5de;padding-left:20px;color:#234b39}
+.shift-heading{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.shift-heading :is(strong,h2){margin:0 auto 0 0}
+.shift-heading button{padding:3px 12px;font-size:16px}
+.shift-month,.shift-times{display:grid;gap:4px;margin:10px 0}
+.shift-month{grid-template-columns:repeat(7,1fr);text-align:center}
+.shift-month span{font-size:12px;color:#627469}
+.shift-month button,.shift-times button{padding:4px 1px;min-height:42px;line-height:1.15;font-weight:600;position:relative;font-size:14px;border-color:transparent}
+.shift-month small,.shift-times small,.shift-view small{display:block;font-size:11px;font-weight:400}
+.shift-month button[aria-current]{text-decoration:underline}
+#shift-picker .free{background:#dff2e6;color:#125139}
+#shift-picker .limited{background:#ffedcd;color:#865118}
+#shift-picker .full{background:#fbe0de;color:#952f35}
+#shift-picker .closed{background:#eee;color:#737373}
+#shift-picker button:disabled{cursor:default}
+#shift-picker button[aria-pressed=true],#shift-picker button:enabled:hover{box-shadow:inset 0 0 0 2px #185d46}
+.shift-key{font-size:12px;color:#4f6257;margin:10px 0 14px}
+.shift-times{grid-template-columns:repeat(6,minmax(0,1fr))}
+.shift-times span{grid-column:1/-1}
+.shift-scroll{overflow:auto;max-height:calc(100vh - 255px);border-radius:10px;border:1px solid #cad9cf;background:white}
+.shift-view table{border-spacing:0;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+.shift-view td,.shift-view th{border-right:1px solid #dde6e0;border-bottom:1px solid #dde6e0;text-align:center;padding:1px;min-width:39px}
+.shift-view th{background:#e7f0eb;position:sticky;left:0;z-index:1}
+.shift-view thead th{top:0;left:auto;z-index:2;padding:5px}
+.shift-view thead th:first-child{left:0;z-index:3}
+.shift-view tbody th{border-left:5px solid var(--staff);background:#fff;min-width:77px}
+.shift-view table button{padding:2px 0;min-height:37px;border:0;width:100%;border-radius:4px;line-height:1.25}
+.shift-view .working{background:color-mix(in srgb,var(--staff) 25%,white);color:#162c24}
+.shift-view table button:hover{box-shadow:inset 0 0 0 2px #194b38}
+.shift-view td.current{background:#217355}
+.shift-view th.current{background:#194b38;color:white}
+.shift-view .sun{color:#ab3549}
+.shift-view .sat{color:#1a60a2}
+#school-dialog{width:min(780px,94vw);max-height:92vh}
+.import-columns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.import-columns[hidden]{display:none}
+.import-columns textarea{width:100%;padding:10px;line-height:1.55;border:1px solid #afc5b8;border-radius:8px}
+#shift-notes{color:#924522;max-height:100px;overflow:auto}
+@media(max-width:900px){.editor-layout{grid-template-columns:1fr}#shift-picker{padding:0;border:0}.shift-times{grid-template-columns:repeat(5,1fr)}}
+@media(max-width:620px){.import-columns{grid-template-columns:1fr}#editor{padding:12px}}
+
+﻿.personal-month{display:grid;grid-template-columns:repeat(7,minmax(98px,1fr));gap:5px;text-align:center;max-width:1120px;margin:auto}
+.personal-month b{padding:6px}
+.personal-month button{display:flex;flex-direction:column;align-items:start;min-height:82px;gap:4px;border-color:#d5e1da}
+.personal-month strong{font-size:13px}
+.personal-month [aria-current],.personal-month button:hover{box-shadow:inset 0 0 0 2px #194b38}
+
+#following-month{border:1px solid #afc5b8;border-radius:8px;margin:10px 0}
+#following-month label:has(input){display:flex;align-items:center;gap:8px;color:#194b38;font-weight:600}
+#include-following{width:auto}

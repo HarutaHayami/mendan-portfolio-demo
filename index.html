@@ -1,0 +1,1181 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>面談予定表</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0f4f1;color:#20322a;font:15px system-ui,sans-serif}header{background:#194b38;color:white;padding:18px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}h1{font-size:22px;margin:0 auto 0 0}main{padding:20px;overflow:auto}.bar{display:flex;align-items:center;gap:12px;margin-bottom:16px}.bar strong{min-width:125px;text-align:center}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #b5c8bf;border-radius:6px;padding:6px 10px;background:white;color:#194b38}button:hover{border-color:#194b38}button:focus-visible{outline:2px solid #226d50;outline-offset:2px}.primary{background:#194b38;color:white}.grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));min-width:900px;gap:9px}.panel{border:1px solid #ccd9d1;background:white;border-radius:9px;overflow:hidden}.panel-title{width:100%;border:0;border-radius:0;background:#e1eee6;font-weight:bold}.day{display:grid;grid-template-columns:34px 1fr;min-height:30px;border-top:1px solid #e3ebe6;align-items:stretch}.day-label{padding:5px;color:#446359;text-align:center}.entries{padding:2px;display:flex;flex-wrap:wrap;gap:3px}.entries button{font-size:12px;padding:3px 5px}.add{border:0;min-width:24px;flex:1}.regular{background:#ffeca3;color:#473600}.guest{background:#ffd4d6;color:#631c25}.detail{max-width:850px}.detail .day{grid-template-columns:64px 1fr}.detail .entries button{font-size:14px}.timeline{display:grid;grid-template-columns:repeat(96,minmax(13px,1fr));gap:0;min-width:1248px;margin-top:12px}.tick{border-left:1px solid #d2ded5;min-height:28px;font-size:10px;white-space:nowrap;padding-left:2px}.timeline .event{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;padding:2px 4px;margin:1px}.timeline-wrap{overflow:auto}.muted{color:#526c61}dialog{width:min(470px,calc(100% - 24px));border:1px solid #a4b6aa;border-radius:10px;padding:22px}dialog::backdrop{background:#152d2377}h2{margin-top:0}label{display:grid;gap:4px;margin:10px 0}input,select{width:100%;border:1px solid #a6b9ad;border-radius:4px;padding:6px;background:white}footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:15px}.error{color:#8e2028}.setting{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}.day-select{padding:0;border:0}.key{padding:3px 7px;border-radius:4px;font-size:13px}
+
+#schedule.paper{min-width:900px;gap:9px;align-items:start}
+.paper-panel{background:white;border:1px solid #9da9a0;min-width:0}
+.paper-panel .panel-title{background:#e3ebe3;border-bottom:1px solid #9da9a0}
+.paper-table{width:100%;border-collapse:collapse;table-layout:fixed;background:white}
+.paper-table th,.paper-table td{border:1px solid #b8c1b8;padding:0}
+.paper-table thead th{background:#253b30;color:white;font-size:10px}
+.paper-table .student-column{width:29%}
+.paper-table tbody th{font-size:10px;font-weight:500;overflow-wrap:anywhere}
+.paper-cell{width:100%;min-height:26px;border:0;border-radius:0;padding:1px;display:grid;place-content:center;font-size:10px;line-height:1.1}
+.paper-cell:not(.regular):not(.guest):hover{background:#e1eee6}
+.paper-cell.is-today{box-shadow:inset 0 0 0 2px #719e87}
+.paper-detail{max-width:1100px}
+.paper-detail .paper-table{margin-top:16px}
+.paper-detail .paper-table th,.paper-detail .paper-cell{font-size:14px}
+.paper-detail .paper-table thead th{padding:7px}
+.paper-detail .paper-cell{min-height:48px}
+.paper-detail .timeline{min-width:0}
+.timeline-date{display:flex;align-items:center;gap:8px}
+.timeline-date select{width:auto}
+.name-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:8px;margin-bottom:7px}
+.name-row[data-unassigned="true"]{opacity:.72}
+#roster-rows{max-height:40vh;overflow:auto}
+.round-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+.paper-cell .event-status{font-size:.9em;font-weight:bold}
+.paper-cell[data-status="tentative"],.paper-cell[data-status="reschedule"]{outline:1px dashed currentColor;outline-offset:-2px}
+textarea{width:100%;font:inherit;border:1px solid #a6b9ad;border-radius:4px;padding:6px;resize:vertical}
+#missing-list{display:grid;gap:6px;max-height:55vh;overflow:auto}
+#missing-list button{text-align:left}
+#editor{width:min(780px,94vw);max-height:90vh;overflow:auto;padding:24px;border:1px solid #c5dcd2;border-radius:20px;background:#fffdf9;box-shadow:0 18px 70px #183f3338}
+#form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px}
+#form h2,#form footer,#form .error{grid-column:1/-1}
+#form h2{background:#eaf4ed;color:#235541;padding:14px 18px;border-radius:12px;margin:0}
+#form label{margin:0;font-weight:600;color:#385749;align-content:start}
+#form :is(select,input,textarea){border:1px solid #b6cbbd;border-radius:9px;padding:8px;color:#253c31}
+#form label:has(textarea){grid-column:span 3}
+#form textarea{min-height:44px}
+#form #error:empty{display:none}
+#form footer{border-top:1px solid #dae5dc;padding-top:12px;margin:0}
+#form #remove{margin-left:auto;color:#87465b}
+#matches{max-height:55vh;overflow:auto}#matches summary{padding:9px;cursor:pointer}#matches button{display:block;margin:4px}
+@media(max-width:620px){#form{grid-template-columns:repeat(2,minmax(0,1fr))}#form label:has(textarea){grid-column:1/-1}}
+
+
+#stamp-mode[aria-pressed="true"]{background:#9b3445;color:white}
+#placement,#names,#history,#missing-dialog{background:#fffdf9;border-color:#c5dcd2;border-radius:18px}
+.paper-cell[data-status="completed"]{position:relative;isolation:isolate;overflow:hidden;container-type:inline-size}
+.paper-cell[data-status="completed"]::before{content:"済";position:absolute;inset:1px;margin:auto;width:min(94cqw,2em);height:calc(100% - 2px);box-sizing:border-box;border:2px double currentColor;border-radius:50%;display:grid;place-content:center;color:#aa2336;opacity:.19;font:bold 24px/1 serif;transform:rotate(-12deg);pointer-events:none;z-index:-1}
+.paper-detail .paper-cell[data-status="completed"]::before{font-size:40px}
+#hours-dialog{border-radius:18px;background:#fffdf9;border-color:#c5dcd2}
+#hours-custom:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.timeline-stamp{margin-inline-start:4px;color:#a03545;font-weight:bold;border:1px solid currentColor;border-radius:50%;padding:0 2px}
+.today-view{padding:12px 16px 16px;margin:0 auto;max-width:1300px;background:#fcfdfa;border:1px solid #cfdfd5;border-radius:14px}
+.today-heading{margin:0;color:#235541}.today-summary{margin:5px 0 14px;color:#566b60}
+.today-empty{padding:16px;border:1px dashed #bbd1c2;border-radius:8px}
+.today-scroll{overflow:auto;max-height:70vh;border:1px solid #d5e0d9;border-radius:8px}
+.today-calendar{position:relative;background:white}
+.today-tick{position:absolute;left:60px;right:0;border-top:1px solid #e2ebe5}
+.today-tick:has(span){border-color:#cbdacf}.today-tick span{position:absolute;right:100%;padding-right:8px;transform:translateY(-50%);color:#4e6258;font:12px system-ui}
+.today-cards{position:absolute;inset:0 4px 0 60px;border-left:1px solid #cbdacf}
+.today-card{position:absolute;box-sizing:border-box;border:2px solid white;border-left:4px solid #8b6924;border-radius:6px;text-align:left;padding:3px 6px;overflow:hidden;min-width:0;line-height:1.15}
+.today-card.guest{border-left-color:#a84d58}.today-card strong,.today-card span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.today-card strong{font-size:13px}.today-card span{font-size:11px;margin-top:2px}
+.paper-cell.tutor-colored,.timeline .event.tutor-colored,.today-card.tutor-colored {
+  background:#edf2fb;
+  background:color-mix(in srgb,var(--tutor-color) 24%,white);
+  color:#20242d;
+  border-inline-start:4px solid var(--tutor-color);
+}
+.paper-cell.tutor-colored{border-inline-start-width:3px}
+.today-card .guest-badge,.guest-badge {
+  display:inline-block;
+  vertical-align:baseline;
+  width:max-content;
+  margin:0 4px 0 0;
+  padding:1px 4px;
+  border:1px solid #9c3150;
+  border-radius:4px;
+  background:#fff8fa;
+  color:#842341;
+  font-size:10px;
+  font-weight:700;
+  line-height:1.2;
+}
+.paper-detail th .guest-badge{margin-inline:4px 0}
+.school-tools[hidden]{display:none}
+.school-tools{margin-block:20px 8px;padding-top:14px;border-top:1px solid #cbdacf}
+.paper-cell.gap-alert{outline:2px solid #bf3442;outline-offset:-2px}#gap-note{grid-column:1/-1;margin:0;color:#942735}
+#names [hidden]{display:none}#teacher-cells{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:8px;width:min(510px,72vw)}#teacher-cells button{min-height:44px}
+.paper-table .proxy-row th{background:#e9f0fb}
+.paper-cell.proxy-reference{background:#e9f0fb;color:#25466d;overflow-wrap:anywhere}
+.demo-intro{padding:12px 16px;background:#eaf5ef;border:1px solid #bad7c6;border-radius:10px;margin:4px 0 10px}.demo-intro p{margin:5px 0 9px}.demo-intro button{margin-right:4px}
+</style>
+<link rel="stylesheet" href="shifts.css">
+<header><h1>面談予定表</h1><button id="today-button" type="button">今日の面談</button><button id="shifts-button">勤務表</button><button id="search-button">生徒検索・履歴</button><button id="missing-button">結果未入力</button><button id="names-button">先生・生徒の登録</button><button id="hours-button" type="button">面談可能時間</button><button id="settings">チューター配置</button></header>
+<main><section class="demo-intro"><strong>採用向けデモ</strong><p>架空データで面談表・勤務表・運用ログを試せます。変更はこのブラウザーに保存します。</p><button type="button" id="demo-network">接続断を再現</button> <button type="button" id="demo-reset">デモを初期化</button> <span id="demo-indicator" role="status"></span></section><small id="shared-note" role="status"></small>
+<div class="bar"><button id="stamp-mode" type="button" aria-pressed="false">ハンコを押す</button><button id="stamp-undo" type="button" hidden>直前の押印を戻す</button><button id="overview" hidden>全体に戻る</button><button id="prev" aria-label="前の月">‹</button><strong id="month"></strong><button id="next" aria-label="次の月">›</button><span id="kind-legend"><span class="key regular">通期生</span> <span class="key guest">招待生</span></span></div>
+<div id="schedule"></div>
+<footer id="school-tools" class="school-tools"><button id="school-import" type="button">校舎予定・勤務表を読み込む</button><button id="log-open" type="button" hidden>ログ管理</button></footer>
+<dialog id="log-dialog">
+<h2>操作ログ</h2>
+<label>表示<select id="log-mode"><option value="operations">操作履歴</option><option value="errors">エラー・接続履歴</option><option value="metrics">運用指標</option></select></label>
+<p id="log-status" role="status"></p>
+<ol id="log-entries"></ol>
+<form method="dialog"><button>閉じる</button></form>
+</dialog>
+</main>
+<dialog id="school-dialog"><form id="school-form">
+<h2>校舎予定・勤務表を読み込む</h2>
+<label>対象月<input type="month" id="school-month" required></label>
+<label>勤務表Excel（.xlsx / .xlsm）<input id="school-file" type="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12"></label>
+<div id="hours-choice" hidden><label>開校・閉校時間の参照元（勤務は「シフト」から取得）<select id="hours-source"><option selected>シフト</option><option>勤務可能</option></select></label><small id="hours-diff"></small></div>
+<div id="sheet-choice" hidden><label>読み込むシート<select id="sheet-name"></select></label></div>
+<div id="school-conflicts"></div>
+<p>校舎予定は「日,開校,閉校」または「日,休校」、勤務は「日,先生名,出,退」または「日,先生名,休み」で修正できます。入力した分だけ更新します。</p><div class="import-columns">
+<label>校舎予定<textarea id="school-preview" rows="10" placeholder="5,09:00,21:00&#10;6,休校"></textarea></label>
+<label>チューター勤務<textarea id="shift-preview" rows="10" placeholder="5,サンプル先生,10:00,16:00&#10;6,サンプル先生,休み"></textarea></label></div>
+<fieldset id="following-month" hidden>
+<legend><label><input type="checkbox" id="include-following"><span id="following-label"></span></label></legend>
+<div id="following-conflicts"></div>
+<div class="import-columns"><label>翌月の校舎予定<textarea id="following-hours" rows="5"></textarea></label>
+<label>翌月のチューター勤務<textarea id="following-shifts" rows="5"></textarea></label></div>
+</fieldset>
+<p id="shift-notes"></p><p id="school-status" role="status"></p>
+<footer><button class="primary" id="school-save">確認して保存</button><button id="school-close" type="button">閉じる</button></footer>
+</form></dialog>
+<dialog id="hours-dialog"><form id="hours-form">
+<h2>日付ごとの面談可能時間</h2>
+<label>日付 <input type="date" id="hours-date" required></label>
+<label>区分 <select id="hours-kind">
+<option value="default">通常の曜日設定</option><option value="holiday">祝日（9:00〜20:00）</option>
+<option value="custom">時間を指定</option><option value="closed">休校</option>
+</select></label>
+<div id="hours-custom" hidden>
+<label>開始 <input type="time" id="hours-start" step="1800"></label>
+<label>終了 <input type="time" id="hours-end" step="1800"></label>
+</div>
+<p id="hours-error" class="error" role="alert"></p>
+<footer><button class="primary">保存</button><button id="hours-close" type="button">閉じる</button></footer>
+</form></dialog>
+<dialog id="history"><h2>生徒検索・面談履歴</h2><label>生徒名<input id="query" type="search"></label><div id="matches"></div><footer><button id="history-close">閉じる</button></footer></dialog><dialog id="editor"><div class="editor-layout"><form id="form"><h2 id="editor-title"></h2><p id="gap-note" hidden></p><label>通常の担当チューター<select name="tutor" required></select></label><label><span id="date-label">日</span><input aria-label="面談日" name="day" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" required></label>
+<label>生徒名<input name="student" list="students" maxlength="60" required><datalist id="students"></datalist></label>
+<label>生徒区分<select name="kind"><option value="regular">通期生</option><option value="guest">招待生</option></select></label>
+<label>所要時間<select name="duration"><option value="30">30分</option><option value="60">60分</option></select></label>
+<label>開始時刻<select name="start" required></select></label><p id="end"></p><p class="error" id="error" role="alert"></p>
+<label>面談の状態<select name="status"><option value="confirmed">確定</option><option value="tentative">仮登録</option><option value="reschedule">再提案</option><option value="completed">面談済み</option></select></label>
+<label>代理担当（任意）<select name="proxy"></select></label><label>備考<textarea name="notes" rows="2" maxlength="500"></textarea></label>
+<label>面談結果<textarea name="result" rows="2" maxlength="1000"></textarea></label>
+<footer><button class="primary">保存</button><button type="button" id="close">閉じる</button><button type="button" id="remove">面談を取り消す</button></footer></form><aside id="shift-picker"></aside></div></dialog>
+<dialog id="placement"><form id="placement-form"><h2>チューター配置</h2><p><button type="button" id="new-tutor">先生を追加</button> <button type="button" id="retire-tutor">先生を外す</button></p><div id="slots" class="setting"></div><p id="placement-error" class="error" role="alert"></p><footer><button class="primary">保存</button><button type="button" id="close-placement">閉じる</button></footer></form></dialog>
+<dialog id="missing-dialog"><h2>結果未入力</h2><div id="missing-list"></div><footer><button type="button" id="missing-close">閉じる</button></footer></dialog>
+<dialog id="names"><section id="teacher-picker"><h2>先生を選択</h2><div id="teacher-cells"></div><footer><button type="button" id="picker-close">閉じる</button></footer></section><form id="names-form"><h2>先生・生徒の登録</h2>
+<input id="names-tutor" type="hidden">
+<label>先生名<input id="tutor-name" maxlength="40" required></label>
+<label>先生の色（予定表）<select id="calendar-tutor-color"></select></label>
+<div id="roster-rows"></div><button type="button" id="add-name">生徒の入力欄を追加</button>
+<p id="names-error" class="error" role="alert"></p>
+<footer><button class="primary">保存</button><button type="button" id="retire-selected">この先生を配置から外す</button><button type="button" id="close-names">閉じる</button></footer></form></dialog>
+<dialog id="shift-dialog"><form id="shift-form">
+<h2 id="shift-title"></h2>
+<label>勤務区分<select id="shift-mode"><option value="work">勤務</option><option value="off">休み</option><option value="unknown">未設定に戻す</option></select></label>
+<div id="shift-hours" class="import-columns"><label>出勤<input id="shift-in" type="time" step="300"></label><label>退勤<input id="shift-out" type="time" step="300"></label></div>
+<p id="shift-error" class="error" role="alert"></p>
+<footer><button class="primary">保存</button><button id="shift-close" type="button">閉じる</button></footer>
+</form></dialog>
+<script src="shifts.js"></script>
+<script src="diagnostics.js"></script>
+<script src="demo.js"></script>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const tutors = Array.from({length:14}, (_, i) => ({id:String(i+1), name:'先生 '+(i+1)}));
+function tutorPosition(index) {
+  if(index<10) return {row:Math.floor(index/5)+1,column:index%5+1,centered:false};
+  if(index<14) return {row:3,column:index-9,centered:true};
+  return {row:Math.floor((index-14)/5)+4,column:(index-14)%5+1,centered:false};
+}
+
+let selectedTutor = null;
+let selectedDay = 1;
+let editingId = null;
+let activeStudent = null;
+let activeRound = null;
+const today = new Date();
+let month = new Date(today.getFullYear(),today.getMonth(),1);
+const form = get('form');
+const fields = form.elements;
+const format = minutes => String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+const daysInMonth = () => new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
+const monthLabel = () => month.getFullYear()+'年'+(month.getMonth()+1)+'月';
+const dateKey = day => month.getFullYear()+'-'+String(month.getMonth()+1).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+let state = {
+  slots:tutors.map(tutor=>tutor.id),
+  events:[
+    {id:'sample-1',tutor:'1',date:dateKey(1),student:'サンプル生徒A',kind:'regular',start:1050,duration:30},
+    {id:'sample-2',tutor:'2',date:dateKey(2),student:'サンプル生徒B',kind:'guest',start:1080,duration:60}
+  ]
+};
+
+function hours(day) {
+  return hoursForDate(dateKey(day));
+}
+function hoursForDate(date) {
+  const exception=state.hoursByDate?.[date];
+  if(exception?.kind==='closed') return [0,0];
+  if(exception?.kind==='holiday') return [540,1200];
+  if(exception?.kind==='custom') return [exception.start,exception.end];
+  const weekday=new Date(date+'T00:00:00Z').getUTCDay();
+  if(weekday===0) return [540,1200];
+  if(weekday===6) return [600,1260];
+  return [1020,1320];
+}
+
+function nextSchoolMonth() {
+  const [year,number]=localDate().split('-').map(Number);
+  const next=new Date(year,number,1);
+  return next.getFullYear()+'-'+String(next.getMonth()+1).padStart(2,'0');
+}
+function schoolCell(value) {
+  return String(value??'').normalize('NFKC').trim();
+}
+function loadSchoolExcelReader() {
+  if(window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+    script.onload=()=>window.XLSX?resolve(window.XLSX):reject(new Error('Excel reader unavailable'));
+    script.onerror=()=>{script.remove();reject(new Error('Excel reader unavailable'));};
+    document.head.append(script);
+  });
+}
+function parseSchoolHours(text,target) {
+  const [year,number]=target.split('-').map(Number);
+  const last=new Date(year,number,0).getDate();
+  const entries={};
+  for(const line of text.split(/\r?\n/)) {
+    if(!line.trim()) continue;
+    const [day,start,end,...rest]=line.normalize('NFKC').trim().split(/\s*,\s*/);
+    const date=target+'-'+day.padStart(2,'0');
+    if(!/^\d{1,2}$/.test(day)||Number(day)<1||Number(day)>last||rest.length)
+      throw new Error(target+' の日付・列数を確認してください。 '+line);
+    if(entries[date])throw new Error(date+' の校舎予定が重複しています。シートまたは読み取り結果を確認してください。');
+    if(start==='休校' && end===undefined) {entries[date]={kind:'closed'};continue;}
+    const valid=value=>/^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(value??'') && clockMinutes(value)%15===0;
+    if(!valid(start)||!valid(end)||clockMinutes(start)>=clockMinutes(end)) throw new Error('時刻を15分刻みで確認してください。 '+line);
+    entries[date]={kind:'custom',start:clockMinutes(start),end:clockMinutes(end)};
+  }
+  return entries;
+}
+setupShiftImport();
+
+function clockMinutes(value) {
+  if(!value) return NaN;
+  const [hours,minutes]=value.split(':').map(Number);
+  return hours*60+minutes;
+}
+function loadHoursForm() {
+  const exception=state.hoursByDate?.[get('hours-date').value];
+  get('hours-kind').value=exception?.kind??'default';
+  get('hours-start').value=exception?.kind==='custom'?format(exception.start):'09:00';
+  get('hours-end').value=exception?.kind==='custom'?format(exception.end):'21:00';
+  updateHoursForm();
+}
+function updateHoursForm() {
+  get('hours-custom').hidden=get('hours-kind').value!=='custom';
+  get('hours-error').textContent='';
+}
+get('hours-button').onclick=()=>{
+  const today=localDate();
+  get('hours-date').value=today.slice(0,7)===dateKey(1).slice(0,7)?today:dateKey(1);
+  loadHoursForm();
+  get('hours-dialog').showModal();
+};
+get('hours-date').onchange=loadHoursForm;
+get('hours-kind').onchange=updateHoursForm;
+get('hours-close').onclick=()=>get('hours-dialog').close();
+get('hours-form').onsubmit=async event=>{
+  event.preventDefault();
+  const date=get('hours-date').value;
+  const kind=get('hours-kind').value;
+  const start=clockMinutes(get('hours-start').value);
+  const end=clockMinutes(get('hours-end').value);
+  const error=get('hours-error');
+  if(kind==='custom' && !(start<end && start%30===0 && end%30===0)) {
+    error.textContent='開始と終了を30分刻みで入力してください。';return;
+  }
+  const hoursByDate={...state.hoursByDate};
+  if(kind==='default') delete hoursByDate[date];
+  else hoursByDate[date]={kind,start,end};
+  if(state.events.some(item=>item.date===date) && !confirm('この日の既存の面談は保持されます。面談可能時間を変更しますか？')) return;
+  try {await persist({...state,hoursByDate},'schoolHoursSaved');}
+  catch {error.textContent='時間設定を保存できませんでした。';return;}
+  get('hours-dialog').close();
+  render();
+};
+const shared = {ref:null, sdk:null, revision:0, pending:false, online:false, writeId:null};
+const baseTutors=tutors.map(t=>({...t}));
+const note=get('shared-note');
+function applyShared(record) {
+  if(!record || record.revision<=shared.revision) return;
+  const next=JSON.parse(record.payload);
+  if(!Array.isArray(next.events)||!Array.isArray(next.slots)||!Array.isArray(next.roster)) throw Error('予定表の形式を確認してください。');
+  state=next;
+  shared.revision=record.revision;
+  tutors.splice(0,tutors.length,...baseTutors.map(t=>({...t})),...(state.extraTutors??[]).map(t=>({...t})));
+  for(const tutor of tutors) tutor.name=tutorDisplayName(state.tutorNames?.[tutor.id]??tutor.name);
+  if(!state.slots.includes(selectedTutor)) selectedTutor=null;
+  fields.tutor.replaceChildren(...tutors.map(t=>new Option(t.name,t.id)));
+  render();
+}
+const logOwnerUid='portfolio-demo';
+const logLabels={
+  meetingAdded:'面談を追加',meetingUpdated:'面談を変更',meetingDeleted:'面談を削除',
+  meetingCompleted:'面談を完了',completionUndone:'面談完了を取り消し',studentsUnassigned:'生徒を担当から外す',
+  rosterSaved:'名簿を保存',schoolHoursSaved:'開閉校時間を保存',shiftsSaved:'勤務表・校舎予定を保存'
+};
+let logConnection;
+
+const logDateFormat=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',dateStyle:'short',timeStyle:'medium'});
+async function recordOperation(action,writeId) {
+  if(!action || !logConnection?.auth.currentUser)return;
+  const {auth,db,database}=logConnection;
+  const user=auth.currentUser;
+  await db.set(db.ref(database,'operationLogs/'+writeId),{
+    action, uid:user.uid, account:user.email, at:db.serverTimestamp()
+  });
+}
+get('log-open').onclick=()=>{get('log-dialog').showModal();void refreshLogs();};
+get('log-mode').onchange=refreshLogs;
+async function refreshLogs(){
+  const {auth,db,database}=logConnection;
+  if(auth.currentUser?.uid!==logOwnerUid)return;
+  const status=get('log-status'),list=get('log-entries');
+  const mode=get('log-mode').value;
+  list.replaceChildren();
+  status.textContent='読み込み中…';
+  try {
+    if(mode!=='operations'){await renderDiagnostics(mode,status,list);return;}
+    const snapshot=await db.get(db.query(db.ref(database,'operationLogs'),db.orderByChild('at'),db.limitToLast(50)));
+    if(get('log-mode').value!==mode)return;
+    const entries=[];
+    snapshot.forEach(child=>{entries.push(child.val());});
+    for(const entry of entries.reverse()) {
+      list.append(node('li',logDateFormat.format(entry.at)+'　'+logLabels[entry.action]+'　'+entry.account));
+    }
+    status.textContent=entries.length?'最新'+entries.length+'件':'操作ログはまだありません。';
+  } catch {
+    if(get('log-mode').value===mode)status.textContent='ログを取得できませんでした。接続と閲覧権限を確認してください。';
+  }
+}
+async function persist(next,action) {
+  if(!shared.online||shared.pending||!shared.revision){
+    if(action && !shared.online)queueDiagnostic('saveOffline');
+    throw Error('接続を確認してください。');
+  }
+  const began=performance.now();
+  const expected=shared.revision;
+  const writeId=crypto.randomUUID();
+  shared.writeId=writeId;
+  shared.pending=true;
+  try {
+    const payload=JSON.stringify(next);
+    const result=await shared.sdk.runTransaction(shared.ref,current=>{
+      if(current?.revision!==expected) return;
+      return {revision:expected+1,payload,writeId};
+    },{applyLocally:false});
+    if(!result.committed){
+      if(action)queueDiagnostic('saveConflict');
+      throw Error('別の端末で更新されました。最新の予定を確認してください。');
+    }
+    if(action)queueDiagnostic('saveOk',performance.now()-began);
+    applyShared(result.snapshot.val());
+    try {
+      await recordOperation(action,writeId);
+    } catch {
+      queueDiagnostic('operationLogFailed');
+      note.textContent='予定表は保存しましたが、操作ログを記録できませんでした。';
+    }
+  } catch(error) {
+    if(action && !error.message.startsWith('別の端末で更新'))queueDiagnostic('saveFailed');
+    note.textContent='保存できませんでした。'+error.message;
+    throw error;
+  } finally {shared.pending=false;shared.writeId=null;}
+}
+function refreshCalendarButton(){}
+async function registerMeeting(){return true;}
+async function deleteCalendarMeeting(){return true;}
+function node(tag,label,cls) {
+  const element=document.createElement(tag);
+  if(label!==undefined) element.textContent=label;
+  if(cls) element.className=cls;
+  return element;
+}
+function button(label,action,cls) {
+  const element=node('button',label,cls);
+  element.type='button';
+  element.onclick=action;
+  return element;
+}
+function dayEvents(tutor,day) {
+  return state.events.filter(event=>actualTutor(event)===tutor && event.date===dateKey(day))
+    .sort((a,b)=>a.start-b.start);
+}
+function showTutor(tutor) {
+  shiftView=false;
+  stamping=false;stampUndo=[];
+  selectedTutor=tutor;
+  selectedDay=dateKey(1).slice(0,7)===localDate().slice(0,7)?Number(localDate().slice(-2)):1;
+  render();
+}
+function timeline() {
+  const wrap=node('div',undefined,'timeline-wrap');
+  const grid=node('div',undefined,'timeline');
+  const entries=dayEvents(selectedTutor,selectedDay);
+  const [scheduledOpen,scheduledClose]=hours(selectedDay);
+  if(scheduledOpen===scheduledClose && !entries.length) return node('p','休校');
+  const open=Math.min(...(scheduledOpen!==scheduledClose?[scheduledOpen]:[]),...entries.map(item=>item.start));
+  const close=Math.max(...(scheduledOpen!==scheduledClose?[scheduledClose]:[]),...entries.map(item=>item.start+item.duration));
+  const step=entries.some(item=>(item.start-open)%15!==0)?5:15;
+  grid.style.gridTemplateColumns='repeat('+Math.ceil((close-open)/step)+', minmax('+(step*2)+'px,1fr))';
+  for(let time=open;time<close;time+=step) {
+    grid.append(node('div',time%30===0?format(time):'','tick'));
+  }
+  for(const {event,lane} of meetingColumns(entries)) {
+    const show=button('',()=>stamping ? stampMeeting(event) : openCell(event.tutor,state.roster.find(item=>item.id===event.studentId),event.round,event),'event '+event.kind);
+    colorMeeting(show,event);
+    if(event.kind==='guest') show.append(guestBadge());
+    show.append(node('span',(event.proxy && event.proxy!==event.tutor?'代理・':'')+event.student+' '+format(event.start)+'〜'+format(event.start+event.duration)));
+    show.disabled=stamping && event.status==='completed';
+    if(event.status==='completed') show.append(node('span','済','timeline-stamp'));
+    show.setAttribute('aria-label',show.textContent+(stamping&&!show.disabled?'、ハンコを押す':''));
+    show.style.gridColumn=Math.floor((event.start-open)/step)+1+' / span '+Math.ceil(event.duration/step);
+    show.style.gridRow=lane+2;
+    show.title=show.textContent;
+    grid.append(show);
+  }
+  wrap.append(grid);
+  return wrap;
+}
+function actualTutor(event) { return event.proxy || event.tutor; }
+function tutorDisplayName(name) {
+  return name.trim().replace(/\s*先生$/, '') || name;
+}
+const tutorPalette=[
+  ['ラベンダー','#7986cb'],['セージ','#33b679'],['ブドウ','#8e24aa'],
+  ['フラミンゴ','#e67c73'],['バナナ','#f6bf26'],['みかん','#f4511e'],
+  ['ピーコック','#039be5'],['グラファイト','#616161'],['ブルーベリー','#3f51b5'],
+  ['バジル','#0b8043'],['トマト','#d50000']
+];
+get('calendar-tutor-color').replaceChildren(...tutorPalette.map(([label],index)=>new Option(label,String(index+1))));
+function tutorColorId(id) {
+  const configured=state.calendarColorIds?.[id];
+  if(/^(?:[1-9]|1[01])$/.test(configured??''))return String(configured);
+  const previous=state.tutorColors?.[id]?.toLowerCase();
+  const match=tutorPalette.findIndex(([,hex])=>hex===previous);
+  if(match>=0)return String(match+1);
+  const index=tutors.findIndex(item=>item.id===id);
+  return String(Math.max(0,index)%tutorPalette.length+1);
+}
+function tutorColor(id) {
+  return tutorPalette[Number(tutorColorId(id))-1][1];
+}
+function colorMeeting(element,event) {
+  element.classList.add('tutor-colored');
+  element.style.setProperty('--tutor-color',tutorColor(actualTutor(event)));
+}
+function guestBadge() {
+  const badge=node('span','招待','guest-badge');
+  badge.title='招待生';
+  return badge;
+}
+function proxyLabel(event) {
+  return event.proxy && event.proxy!==event.tutor ? '代理：'+tutors.find(t=>t.id===event.proxy)?.name : '';
+}
+function setProxyOptions(selected='') {
+  const owner=fields.tutor.value;
+  const choices=tutors.filter(t=>t.id!==owner && (state.slots.includes(t.id) || t.id===selected));
+  fields.proxy.replaceChildren(new Option('通常担当が実施',''),...choices.map(t=>new Option(t.name,t.id)));
+  fields.proxy.value=choices.some(t=>t.id===selected)?selected:'';
+}
+fields.tutor.onchange=()=>{setProxyOptions(fields.proxy.value);populateTimes();};
+fields.proxy.onchange=()=>populateTimes();
+fields.student.oninput=()=>populateTimes();
+function openEditor(tutor,day,event) {
+  editorMonth=dateKey(1).slice(0,7);
+  get('gap-note').hidden=true;
+  form.reset();
+  activeStudent=null;
+  activeRound=null;
+  fields.student.readOnly=false;
+  fields.tutor.disabled=false;
+  fields.tutor.replaceChildren(...tutors.filter(t=>state.slots.includes(t.id)||t.id===tutor).map(item=>new Option(item.name,item.id)));
+  editingId=event?.id??null;
+  get('editor-title').textContent=event?'面談を編集':'面談を追加';
+  get('date-label').textContent=monthLabel()+'の日付';
+  get('remove').hidden=!event;
+  get('error').textContent='';
+  fields.tutor.value=tutor;
+  fields.day.value=day;
+  fields.student.value=event?.student??'';
+  fields.kind.value=event?.kind??'regular';
+  fields.duration.value=event?.duration??30;
+  fields.status.value=event?.status??'confirmed';
+  setProxyOptions(event?.proxy);
+  fields.notes.value=event?.notes??'';
+  fields.result.value=event?.result??'';
+  get('students').replaceChildren(...[...new Set(state.events.map(item=>item.student))].map(name=>new Option(name,name)));
+  populateTimes(event?.start);
+  get('editor').showModal();
+}
+function populateTimes(preferred) {
+  const day=Number(fields.day.value);
+  const current=preferred??fields.start.value;
+  fields.start.replaceChildren(new Option('時刻を選択',''));
+  if(day>=1 && day<=monthLength(editorMonth)) {
+    const date=shiftDate(editorMonth,day);
+    const duration=Number(fields.duration.value);
+    for(const slot of meetingSlots(date,duration)) {
+      const suffix=slot.blocked?'予約不可':slot.count?'1件あり':slot.warning?'確認あり':'';
+      const option=new Option(format(slot.start)+(suffix?'（'+suffix+'）':''),slot.start);
+      option.disabled=slot.blocked;
+      fields.start.add(option);
+    }
+    const previous=state.events.find(item=>item.id===editingId && item.date===date && item.duration===duration);
+    if(previous && String(previous.start)===String(current) && !Array.from(fields.start.options).some(option=>option.value===String(current))) {
+      fields.start.add(new Option(format(previous.start)+'（既存の時間外面談）',previous.start));
+    }
+  }
+  fields.start.value=String(current??'');
+  if(fields.start.selectedIndex<0 || fields.start.selectedOptions[0]?.disabled) fields.start.selectedIndex=0;
+  updateEnd();
+}
+function updateEnd() {
+  renderShiftPicker();
+  get('end').textContent=fields.start.value?'終了 '+format(Number(fields.start.value)+Number(fields.duration.value)):'';
+}
+function conflicts(candidate,events=state.events) {
+  let max=0;
+  for(let minute=candidate.start;minute<candidate.start+candidate.duration;minute+=15) {
+    const count=events.filter(event=>event.id!==candidate.id && actualTutor(event)===actualTutor(candidate) &&
+      event.date===candidate.date && event.start<=minute && minute<event.start+event.duration).length;
+    max=Math.max(max,count);
+  }
+  return max;
+}
+form.onsubmit = async event => {
+  event.preventDefault();
+  const error=get('error');
+  error.textContent='';
+  const day=Number(fields.day.value);
+  if(!Number.isInteger(day)||day<1||day>monthLength(editorMonth)) {error.textContent='この月にある日付を入力してください。';return;}
+  const student=fields.student.value.trim();
+  if(!student) {error.textContent='生徒名を入力してください。';return;}
+  const candidate={id:editingId??crypto.randomUUID(),tutor:fields.tutor.value,date:shiftDate(editorMonth,day),student,
+    kind:fields.kind.value,start:Number(fields.start.value),duration:Number(fields.duration.value),
+    proxy:fields.proxy.value,status:fields.status.value,notes:fields.notes.value.trim(),result:fields.result.value.trim()};
+  let rosterEntry=state.roster.find(item=>item.id===activeStudent);
+  if(!rosterEntry) rosterEntry=state.roster.find(item=>!item.unassigned && item.tutor===candidate.tutor && item.name===student);
+  const newStudent=!rosterEntry;
+  rosterEntry ??= {id:crypto.randomUUID(),tutor:candidate.tutor,name:student,kind:candidate.kind};
+  candidate.studentId=rosterEntry.id;
+  candidate.round=(editorMonth===dateKey(1).slice(0,7)?activeRound:null)??nextRound(rosterEntry.id,candidate.date);
+  if(state.events.some(item=>item.id!==candidate.id && item.studentId===candidate.studentId &&
+    item.date.slice(0,7)===candidate.date.slice(0,7) && item.round===candidate.round)) {
+    error.textContent='この回の予定はすでに入っています。別の空欄から追加してください。';
+    return;
+  }
+  const [open,close]=hoursForDate(candidate.date);
+  const previous=state.events.find(item=>item.id===editingId);
+  const sameTime=previous?.date===candidate.date && previous.start===candidate.start && previous.duration===candidate.duration;
+  if(!sameTime && (candidate.start<open || candidate.start+candidate.duration>close)) {
+    error.textContent=open===close?'休校日には新しい面談を登録できません。':'面談可能時間内の時刻を選んでください。';return;
+  }
+  if(state.events.some(item=>item.id!==candidate.id && item.studentId===candidate.studentId && item.date===candidate.date &&
+    item.start<candidate.start+candidate.duration && candidate.start<item.start+item.duration)) {
+    error.textContent='この生徒には同じ時間帯に面談があります。既存の面談を開いて代理担当を変更してください。';return;
+  }
+  const count=conflicts(candidate);
+  if(count>=2) {error.textContent='重なる時間帯に面談がすでに2件入っています。別の時刻を選んでください。';return;}
+  const warnings=gapWarnings(candidate);
+  if(count===1) warnings.push('同じ先生の面談が1件入っている時間帯と重なります。');
+  if(!sameTime || actualTutor(previous)!==actualTutor(candidate)) {
+    const warning=shiftWarning(candidate.date,actualTutor(candidate),candidate.start,candidate.duration);
+    if(warning)warnings.push(warning);
+  }
+  if(warnings.length && !confirm(warnings.join('\n')+'\nそれでも保存しますか？')) return;
+  
+  try {await persist({...state,roster:newStudent?[...state.roster,rosterEntry]:state.roster,events:[...state.events.filter(item=>item.id!==candidate.id),candidate]},editingId?'meetingUpdated':'meetingAdded');}
+  catch {error.textContent='保存できませんでした。ブラウザーの保存設定を確認してください。';return;}
+  month=new Date(editorMonth+'-01T00:00:00');
+  selectedDay=day;
+  get('editor').close();
+  render();
+  if(candidate.calendarPending)await registerMeeting(candidate.id);
+};
+fields.tutor.replaceChildren(...tutors.map(tutor=>new Option(tutor.name,tutor.id)));
+fields.day.oninput=()=>populateTimes();
+fields.duration.onchange=()=>populateTimes();
+fields.kind.onchange=renderShiftPicker;
+fields.start.onchange=updateEnd;
+get('close').onclick=()=>get('editor').close();
+
+get('remove').onclick=async()=>{
+  const id=editingId;
+  if(!id || !confirm('この面談を取り消し、Googleカレンダーからも削除しますか？')) return;
+  try {await persist({...state,events:state.events.filter(event=>event.id!==id),calendarDeletes:[]},'meetingDeleted');}
+  catch {get('error').textContent='面談を取り消せませんでした。';return;}
+  get('editor').close();
+  render();
+  await deleteCalendarMeeting(id);
+};
+get('overview').onclick=()=>showTutor(null);
+function changeMonth(offset) {
+  month=new Date(month.getFullYear(),month.getMonth()+offset,1);
+  selectedDay=1;
+  render();
+}
+get('prev').onclick=()=>changeMonth(-1);
+get('next').onclick=()=>changeMonth(1);
+function availableTutors() {return tutors.filter(t=>!state.retired?.includes(t.id));}
+get('new-tutor').onclick=async()=>{
+  const name=prompt('追加する先生の名前')?.trim();
+  if(!name) return;
+  const tutor={id:crypto.randomUUID(),name};
+  const slots=[...state.slots];
+  let index=slots.findIndex(id=>!id);
+  if(index<0) index=slots.length;
+  slots[index]=tutor.id;
+  try {await persist({...state,slots,extraTutors:[...(state.extraTutors??[]),tutor]});}
+  catch {alert('先生を追加できませんでした。');return;}
+  refreshPositions();
+};
+get('retire-tutor').onclick=()=>{
+  const name=prompt('配置から外す先生の名前')?.trim();
+  if(!name)return;
+  const matches=availableTutors().filter(t=>t.name===name);
+  if(matches.length!==1){alert('先生を一人に特定できません。登録名を確認してください。');return;}
+  retireTutor(matches[0]);
+};
+get('retire-selected').onclick=()=>retireTutor(availableTutors().find(t=>t.id===get('names-tutor').value));
+async function retireTutor(tutor){
+  if(!tutor)return;
+  const {id,name}=tutor;
+  if(state.events.some(e=>(e.tutor===id||e.proxy===id)&&e.date>=localDate()&&e.status!=='completed')){
+    alert('予定が残っています。先に担当変更または取り消しをしてください。');return;
+  }
+  if(!confirm(name+'を配置から外しますか？ 過去の面談履歴は残ります。'))return;
+  try {await persist({...state,slots:state.slots.map(t=>t===id?'':t),retired:[...(state.retired??[]),id]});}
+  catch {alert('変更を保存できませんでした。');return;}
+  if(selectedTutor===id) selectedTutor=null;
+  if(get('names').open){get('names').close();render();}else refreshPositions();
+}
+function refreshPositions(){get('placement').close();render();get('settings').click();}
+get('settings').onclick=()=>{
+  get('placement-error').textContent='';
+  const container=get('slots');
+  container.replaceChildren();
+  state.slots.forEach((_,i)=>{
+    const {row,column}=tutorPosition(i);
+    const label=node('label',row+'段目・'+column+'列目');
+    const select=node('select');
+    select.append(new Option('空き',''),...availableTutors().map(tutor=>new Option(tutor.name,tutor.id)));
+    select.value=state.slots[i]??'';
+    label.append(select);
+    container.append(label);
+  });
+  get('placement').showModal();
+};
+get('placement-form').onsubmit=async event=>{
+  event.preventDefault();
+  const slots=Array.from(get('slots').querySelectorAll('select'),select=>select.value);
+  const assigned=slots.filter(Boolean);
+  const error=get('placement-error');
+  if(new Set(assigned).size!==assigned.length) {error.textContent='同じ先生が複数の枠に入っています。';return;}
+  if(state.events.some(item=>item.date>=localDate()&&item.status!=='completed' && (!assigned.includes(item.tutor)||!assigned.includes(actualTutor(item))))) {
+    error.textContent='今後の面談が入っている先生は配置から外せません。';return;
+  }
+  try {await persist({...state,slots});}
+  catch {error.textContent='配置を保存できませんでした。';return;}
+  if(!assigned.includes(selectedTutor)) selectedTutor=null;
+  get('placement').close();
+  render();
+};
+function localDate() {
+  const parts=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const part=type=>parts.find(item=>item.type===type).value;
+  return part('year')+'-'+part('month')+'-'+part('day');
+}
+get('close-placement').onclick=()=>get('placement').close();
+
+function migrateSchedule() {
+  state.roster ??= [];
+  state.tutorNames ??= {};
+  state.extraRounds ??= {};
+  const ordered = [...state.events].sort((a,b)=>a.date.localeCompare(b.date)||a.start-b.start);
+  for (const event of ordered) {
+    if (event.studentId) continue;
+    let student = state.roster.find(item=>item.tutor===event.tutor && item.name===event.student);
+    if (!student) {
+      student = {id:'legacy-'+event.id,tutor:event.tutor,name:event.student,kind:event.kind};
+      state.roster.push(student);
+    }
+    event.studentId = student.id;
+    event.round = nextRound(student.id,event.date);
+  }
+}
+function nextRound(studentId,date) {
+  const used = new Set(state.events.filter(item=>item.studentId===studentId &&
+    item.date.slice(0,7)===date.slice(0,7)).map(item=>item.round));
+  let round = 1;
+  while (used.has(round)) round++;
+  return round;
+}
+function gapWarnings(candidate) {
+  const dates = [...new Set(state.events.filter(item=>item.id!==candidate.id &&
+    item.studentId===candidate.studentId).map(item=>item.date))].sort();
+  const previous = dates.filter(date=>date<candidate.date).at(-1);
+  const next = dates.find(date=>date>candidate.date);
+  const limit = gapLimit(candidate.kind);
+  return [previous,next].filter(Boolean).flatMap(date=>{
+    const days=Math.abs(Date.parse(date)-Date.parse(candidate.date))/86400000;
+    return days>=limit ? [candidate.student+'さんの面談が、'+date.replaceAll('-','/')+'の予定と'+days+'日空きます（'+limit+'日以上）。'] : [];
+  });
+}
+function openCell(tutor,student,round,event) {
+  openEditor(tutor,event?Number(event.date.slice(-2)):'',event);
+  activeStudent = student?.id ?? null;
+  activeRound = round;
+  fields.student.value = student?.name ?? event?.student ?? '';
+  fields.kind.value = event?.kind ?? student?.kind ?? 'regular';
+  fields.student.readOnly = Boolean(student);
+  fields.tutor.disabled = Boolean(student);
+  populateTimes(event?.start);
+}
+let stamping=false;
+let stampUndo=[];
+async function stampMeeting(event) {
+  if(!event || event.status==='completed') return;
+  try {await persist({...state,events:state.events.map(item=>item.id===event.id?{...item,status:'completed'}:item)},'meetingCompleted');}
+  catch {alert('押印を保存できませんでした。');return;}
+  stampUndo.push({id:event.id,status:event.status??'confirmed'});
+  render();
+}
+get('stamp-mode').onclick=()=>{stamping=!stamping;stampUndo=[];render();};
+get('stamp-undo').onclick=async()=>{
+  const last=stampUndo.at(-1);
+  if(!last) return;
+  try {await persist({...state,events:state.events.map(item=>item.id===last.id?{...item,status:last.status}:item)},'completionUndone');}
+  catch {alert('取り消しを保存できませんでした。');return;}
+  stampUndo.pop();render();
+};
+function gapLimit(kind){return kind==='guest'?9:14;}
+function gapDays(first,last){return (Date.parse(last)-Date.parse(first))/86400000;}
+function rowAlerts(student,monthKey,today){
+  const notes=new Map();
+  const history=state.events.filter(e=>e.studentId===student.id).sort((a,b)=>a.date.localeCompare(b.date));
+  let previous='',latest='';
+  for(const e of history){
+    if(e.date!==latest){previous=latest;latest=e.date;}
+    if(!e.date.startsWith(monthKey)||!previous) continue;
+    const days=gapDays(previous,e.date);
+    if(days>=gapLimit(e.kind)) notes.set(e.round,'前回の面談（'+previous+'）から'+days+'日空いています。');
+  }
+  if(latest && latest<today && today.startsWith(monthKey)){
+    const days=gapDays(latest,today);
+    if(days>=gapLimit(student.kind)) notes.set(nextRound(student.id,today),'前回の面談予定（'+latest+'）から'+days+'日経過し、次回の予約が未入力です。');
+  }
+  return notes;
+}
+function paperTable(tutor,detail) {
+  const table = node('table',undefined,'paper-table');
+  const monthKey=dateKey(1).slice(0,7);
+  const students = state.roster.filter(item=>item.tutor===tutor && !item.unassigned);
+  const monthEvents=state.events.filter(event=>event.date.startsWith(monthKey));
+  const ownEvents=monthEvents.filter(event=>event.tutor===tutor);
+  const incoming=monthEvents.filter(event=>event.tutor!==tutor && actualTutor(event)===tutor);
+  const proxyStudents=[...new Map(incoming.map(event=>[event.studentId,event])).values()];
+  const key = tutor+'-'+monthKey;
+  const todayKey = localDate();
+  const alerts=new Map(students.map(s=>[s.id,rowAlerts(s,dateKey(1).slice(0,7),todayKey)]));
+  const rounds=Math.max(4,state.extraRounds[key]??4,...ownEvents.map(e=>e.round),...incoming.map(e=>e.round),...Array.from(alerts.values()).flatMap(notes=>Array.from(notes.keys())));
+  const heading = table.createTHead().insertRow();
+  heading.append(node('th','生徒名','student-column'));
+  for (let round=1;round<=rounds;round++) heading.append(node('th',round+'回目'));
+  const body = table.createTBody();
+  const studentCount=students.length+proxyStudents.length;
+  const rowCount = Math.max(10, studentCount, state.rowCounts?.[tutor] ?? 10);
+  for (let i=0;i<rowCount;i++) {
+    const student = students[i];
+    const proxyStudent=proxyStudents[i-students.length];
+    const row = body.insertRow();
+    const studentHeading=node('th',proxyStudent?'代理 '+proxyStudent.student:student?.name??'');
+    if(proxyStudent)row.classList.add('proxy-row');
+    if(detail && student?.kind==='guest') studentHeading.append(guestBadge());
+    row.append(studentHeading);
+    for (let round=1;round<=rounds;round++) {
+      const event=proxyStudent
+        ?incoming.find(item=>item.studentId===proxyStudent.studentId && item.round===round)
+        :student && ownEvents.find(item=>item.studentId===student.id && item.round===round);
+      if(proxyStudent && !event){row.insertCell();continue;}
+      const reference=event && actualTutor(event)!==tutor;
+      const studentName=proxyStudent?.student??student?.name??'新しい生徒';
+      const note=alerts.get(student?.id)?.get(round);
+      const cell = button('',()=>{
+        if(stamping){stampMeeting(event);return;}
+        if(proxyStudent){
+          openCell(event.tutor,state.roster.find(item=>item.id===event.studentId),round,event);
+        }else{
+          openCell(tutor,student,round,event);
+        }
+        if(note){get('gap-note').textContent=note;get('gap-note').hidden=false;}
+      },'paper-cell'+(event?' '+event.kind:''));
+      cell.setAttribute('aria-label',studentName+'、'+round+'回目の面談を'+(event?'編集':'追加'));
+      if (event && !reference && statusLabels[event.status]) {
+        cell.dataset.status=event.status;
+        if(event.status!=='completed') cell.append(node('span',statusLabels[event.status],'event-status'));
+      }
+      if(event?.status==='completed') cell.setAttribute('aria-label',studentName+'、'+round+'回目、面談済み');
+      if(stamping) {
+        cell.disabled=!event || reference || event.status==='completed';
+        if(event && !reference) cell.setAttribute('aria-label',studentName+'、'+round+'回目、'+(cell.disabled?'押印済み':'ハンコを押す'));
+      }
+      if(detail && event && !reference) {
+        colorMeeting(cell,event);
+        if(event.kind==='guest' && student?.kind!=='guest') cell.append(guestBadge());
+      }
+      if (!reference && event?.date === todayKey) cell.classList.add('is-today');
+      if (event && !reference) cell.append(node('span',Number(event.date.slice(-2))),node('span',
+        format(event.start)+(detail?'〜'+format(event.start+event.duration):'')));
+      if(reference) {
+        cell.classList.add('proxy-reference');
+        cell.title=proxyLabel(event);
+        cell.append(node('small',cell.title));
+        cell.setAttribute('aria-label',cell.getAttribute('aria-label')+'、'+cell.title);
+      }
+      if(note){
+        cell.classList.add('gap-alert');
+        cell.title=[cell.title,note].filter(Boolean).join('\n');
+        cell.setAttribute('aria-label',cell.getAttribute('aria-label')+'、'+note);
+      }
+      row.insertCell().append(cell);
+    }
+  }
+  return {table,key,rounds,rowCount,studentCount,lastUsedRound:Math.max(0,...ownEvents.map(item=>item.round),...incoming.map(item=>item.round))};
+}
+async function changeRounds(key,count) {
+  try {await persist({...state,extraRounds:{...state.extraRounds,[key]:count}});}
+  catch {alert('面談枠を保存できませんでした。');return;}
+  render();
+}
+let todayView=false;
+let returnMonth=null;
+get('today-button').onclick=()=>{
+  shiftView=false;
+  todayView=!todayView;
+  stamping=false;
+  stampUndo=[];
+  render();
+};
+get('editor').addEventListener('close',()=>{
+  if(!returnMonth) return;
+  month=returnMonth;
+  returnMonth=null;
+  render();
+});
+function openTodayMeeting(event) {
+  if(stamping) {
+    stampMeeting(event);
+    return;
+  }
+  returnMonth=month;
+  const [year,number]=event.date.split('-').map(Number);
+  month=new Date(year,number-1,1);
+  openCell(event.tutor,state.roster.find(item=>item.id===event.studentId),event.round,event);
+}
+function meetingColumns(entries) {
+  const layout=[];
+  let group=[], laneEnds=[];
+  function finishGroup() {
+    for(const item of group) layout.push({...item,columns:laneEnds.length});
+    group=[];
+    laneEnds=[];
+  }
+  for(const event of entries) {
+    if(group.length && laneEnds.every(end=>end<=event.start)) finishGroup();
+    let lane=laneEnds.findIndex(end=>end<=event.start);
+    if(lane<0) lane=laneEnds.length;
+    laneEnds[lane]=event.start+event.duration;
+    group.push({event,lane});
+  }
+  finishGroup();
+  return layout;
+}
+function renderToday(schedule) {
+  const date=localDate();
+  const entries=state.events.filter(event=>event.date===date)
+    .sort((a,b)=>a.start-b.start||b.duration-a.duration);
+  const [open,close]=hoursForDate(date);
+  schedule.append(node('h2','今日の面談','today-heading'));
+  schedule.append(node('p',new Intl.DateTimeFormat('ja-JP',{dateStyle:'full',timeZone:'Asia/Tokyo'}).format(new Date(date+'T00:00:00+09:00'))+' ・ '+entries.length+'件','today-summary'));
+  if(!entries.length) {
+    schedule.append(node('p',open===close?'今日は休校です。':'今日の面談はありません。','today-empty'));
+    return;
+  }
+  const start=Math.floor(Math.min(entries[0].start,open===close?Infinity:open)/60)*60;
+  const end=Math.ceil(Math.max(close,...entries.map(item=>item.start+item.duration))/60)*60;
+  const calendar=node('div',undefined,'today-calendar');
+  const pixelsPerMinute=1.6;
+  calendar.style.height=((end-start)*pixelsPerMinute+20)+'px';
+  for(let time=start;time<=end;time+=30) {
+    const tick=node('div',undefined,'today-tick');
+    tick.style.top=((time-start)*pixelsPerMinute+10)+'px';
+    if(time%60===0) tick.append(node('span',format(time)));
+    calendar.append(tick);
+  }
+  const cards=node('div',undefined,'today-cards');
+  for(const {event,lane,columns} of meetingColumns(entries)) {
+    const tutor=tutors.find(item=>item.id===actualTutor(event));
+    const name=tutor?.name??'担当未設定';
+    const time=format(event.start)+'〜'+format(event.start+event.duration);
+    const status=statusLabels[event.status]??'';
+    const card=button('',()=>openTodayMeeting(event),'today-card '+event.kind);
+    card.style.top=((event.start-start)*pixelsPerMinute+10)+'px';
+    card.style.height=(event.duration*pixelsPerMinute-2)+'px';
+    card.style.left=(lane/columns*100)+'%';
+    card.style.width=(100/columns)+'%';
+    colorMeeting(card,event);
+    const heading=node('strong');
+    if(event.kind==='guest') heading.append(guestBadge());
+    heading.append(event.student+' ・ '+name);
+    card.append(heading,node('span',time+(proxyLabel(event)?' ・ 代理':'')+(status?' ・ '+status:'')));
+    card.title=card.textContent;
+    card.disabled=stamping && event.status==='completed';
+    calendar.style.minWidth=Math.max(parseInt(calendar.style.minWidth)||0,64+columns*136)+'px';
+    cards.append(card);
+  }
+  calendar.append(cards);
+  const scroll=node('div',undefined,'today-scroll');
+  scroll.append(calendar);
+  schedule.append(scroll);
+}
+function render() {
+  refreshCalendarButton();
+  get('stamp-mode').setAttribute('aria-pressed',String(stamping));
+  get('stamp-mode').textContent=stamping?'押印を終える':'ハンコを押す';
+  get('stamp-undo').hidden=!stamping || !stampUndo.length;
+  get('shifts-button').textContent=shiftView?'面談予定表に戻る':selectedTutor?'個人勤務表':'勤務表';
+  get('stamp-mode').hidden=shiftView;
+  const overviewHidden=shiftView || todayView || Boolean(selectedTutor);
+  get('school-tools').hidden=overviewHidden;
+  get('kind-legend').hidden=overviewHidden;
+  get('today-button').textContent=todayView?'月間表に戻る':'今日の面談';
+  for(const id of ['prev','next','month']) get(id).hidden=todayView;
+  get('month').textContent=monthLabel();
+  get('overview').hidden=todayView || !selectedTutor;
+  get('missing-button').hidden=Boolean(selectedTutor);
+  const schedule=get('schedule');
+  schedule.replaceChildren();
+  if(shiftView){renderShiftView(schedule);return;}
+  if(todayView) {
+    schedule.className='today-view';
+    renderToday(schedule);
+    return;
+  }
+  schedule.className=selectedTutor?'paper-detail':'grid paper';
+  if (selectedTutor) {
+    const tutor=tutors.find(item=>item.id===selectedTutor);
+    const {table,key,rounds,rowCount,studentCount,lastUsedRound}=paperTable(tutor.id,true);
+    const dayControl=node('label','表示日','timeline-date');
+    const daySelect=node('select');
+    for(let day=1;day<=daysInMonth();day++) daySelect.add(new Option(String(day),day));
+    daySelect.value=selectedDay;
+    daySelect.onchange=()=>{selectedDay=Number(daySelect.value);render();};
+    dayControl.append(daySelect);
+    const controls=node('div',undefined,'round-controls');
+    controls.append(button('面談枠を増やす',()=>changeRounds(key,rounds+1)));
+    const reduce=button('面談枠を減らす',()=>changeRounds(key,rounds-1));
+    reduce.disabled=rounds<=4 || lastUsedRound>=rounds;
+    reduce.title=rounds<=4?'最低4枠です':lastUsedRound>=rounds?'最後の枠に面談が入っています':'';
+    controls.append(reduce);
+    async function resizeRows(count) {
+      try {await persist({...state,rowCounts:{...state.rowCounts,[tutor.id]:count}});render();}
+      catch {alert('行数を保存できませんでした。');}
+    }
+    const fewer=button('空行を減らす',()=>resizeRows(rowCount-1));
+    fewer.disabled=rowCount<=Math.max(10,studentCount);
+    controls.append(button('生徒行を増やす',()=>resizeRows(rowCount+1)),fewer);
+    schedule.append(node('h2',tutor.name+'の月間予定'),dayControl,timeline(),table,controls);
+    return;
+  }
+  state.slots.forEach((id,i)=>{
+    if(!id) return;
+    const tutor=tutors.find(item=>item.id===id);
+    const {row,column,centered}=tutorPosition(i);
+    const panel=node('section',undefined,'paper-panel');
+    panel.style.gridColumn=(column*2-(centered?0:1))+' / span 2';
+    panel.style.gridRow=row;
+    panel.append(button(tutor.name,()=>showTutor(id),'panel-title'),paperTable(id,false).table);
+    schedule.append(panel);
+  });
+}
+function openNames() {
+  get('names-error').textContent='';
+  get('names-form').hidden=true;
+  get('teacher-picker').hidden=false;
+  get('names-tutor').value='';
+  const ids=new Set(state.slots.filter(id=>id && !state.retired?.includes(id)));
+  const cells=get('teacher-cells');
+  cells.replaceChildren();
+  for(const id of ids){
+    const tutor=tutors.find(item=>item.id===id);
+    if(!tutor) continue;
+    cells.append(button(tutor.name,()=>{
+      get('names-tutor').value=id;
+      loadNames();
+      get('teacher-picker').hidden=true;
+      get('names-form').hidden=false;
+      get('tutor-name').focus();
+    }));
+  }
+  get('names').showModal();
+}
+function loadNames() {
+  const id=get('names-tutor').value;
+  get('tutor-name').value=tutors.find(tutor=>tutor.id===id).name;
+  get('calendar-tutor-color').value=tutorColorId(id);
+  const rows=get('roster-rows');
+  rows.replaceChildren();
+  for(const student of state.roster.filter(item=>item.tutor===id && !item.unassigned)) addNameRow(student);
+  addNameRow();
+}
+function addNameRow(student) {
+  const row=node('div',undefined,'name-row');
+  row.dataset.id=student?.id??'';
+  const name=node('input');
+  name.value=student?.name??'';
+  name.placeholder='生徒名';
+  name.maxLength=60;
+  name.setAttribute('aria-label','生徒名');
+  const kind=node('select');
+  kind.setAttribute('aria-label','生徒区分');
+  kind.add(new Option('通期生','regular'));
+  kind.add(new Option('招待生','guest'));
+  kind.value=student?.kind??'regular';
+  row.append(name,kind);
+  if(student) {
+    const toggle=button('担当から外す',()=>{
+      const unassigned=row.dataset.unassigned!=='true';
+      row.dataset.unassigned=String(unassigned);
+      name.disabled=kind.disabled=unassigned;
+      toggle.textContent=unassigned?'取り消す':'担当から外す';
+    });
+    row.append(toggle);
+  }
+  get('roster-rows').append(row);
+}
+function searchStudents() {
+  const list=get('matches');
+  list.replaceChildren();
+  const query=get('query').value.trim();
+  for(const student of state.roster.filter(item=>item.name.includes(query))) {
+    const tutor=tutors.find(item=>item.id===student.tutor);
+    const group=node('details');
+    group.append(node('summary',student.name+'　'+(tutor?.name??student.tutor)+(student.unassigned?'（担当外）':'')));
+    const records=state.events.filter(item=>item.studentId===student.id)
+      .sort((a,b)=>b.date.localeCompare(a.date)||b.start-a.start);
+    if(!student.unassigned && state.slots.includes(student.tutor)) group.append(button('面談を追加（代理も可）',()=>{
+      get('history').close();
+      openCell(student.tutor,student,nextRound(student.id,dateKey(1)),null);
+    }));
+    for(const item of records) {
+      group.append(button(item.date+'　'+format(item.start)+'　'+(statusLabels[item.status]??'確定')+'　'+proxyLabel(item)+'　'+(item.result??''),()=>{
+        get('history').close();
+        month=new Date(item.date+'T12:00:00');
+        showTutor(student.tutor);
+        openCell(student.tutor,student,item.round,item);
+      }));
+    }
+    if(!records.length) group.append(node('p','面談の登録はまだありません。'));
+    list.append(group);
+  }
+  if(!list.childElementCount) list.append(node('p','該当する生徒はいません。'));
+}
+get('search-button').onclick=()=>{get('query').value='';searchStudents();get('history').showModal();get('query').focus();};
+get('query').oninput=searchStudents;
+get('history-close').onclick=()=>get('history').close();
+get('names-button').onclick=openNames;
+get('picker-close').onclick=()=>get('names').close();
+get('add-name').onclick=()=>addNameRow();
+get('close-names').onclick=()=>get('names').close();
+get('names-form').onsubmit=async event=>{
+  event.preventDefault();
+  const tutor=get('names-tutor').value;
+  const tutorName=tutorDisplayName(get('tutor-name').value.trim());
+  const unassignedIds=new Set(Array.from(get('roster-rows').children)
+    .filter(row=>row.dataset.unassigned==='true').map(row=>row.dataset.id));
+  const rows=Array.from(get('roster-rows').children,row=>({
+    id:row.dataset.id||crypto.randomUUID(),tutor,name:row.children[0].value.trim(),kind:row.children[1].value,
+    review:state.roster.find(student=>student.id===row.dataset.id)?.review
+  }));
+  const error=get('names-error');
+  if(!tutorName || rows.some(row=>!row.name && !unassignedIds.has(row.id) && state.events.some(item=>item.studentId===row.id))) {
+    error.textContent='先生名と生徒名を確認してください。面談履歴がある生徒は「担当から外す」を使えます。';
+    return;
+  }
+  if(unassignedIds.size) {
+    const upcoming=state.events.filter(item=>unassignedIds.has(item.studentId) && item.date>=localDate() &&
+      item.status!=='completed').length;
+    const message=upcoming?('本日以降の面談が'+upcoming+'件あります。予約は残ります。担当から外しますか？'):
+      '担当一覧から外しますか？ 面談記録は「生徒検索・履歴」に残ります。';
+    if(!confirm(message))return;
+  }
+  const roster=[
+    ...state.roster.filter(item=>item.tutor!==tutor || item.unassigned || unassignedIds.has(item.id))
+      .map(item=>unassignedIds.has(item.id)?{...item,unassigned:true}:item),
+    ...rows.filter(row=>row.name && !unassignedIds.has(row.id))
+  ];
+  const calendarColorId=get('calendar-tutor-color').value;
+  const colorChanged=calendarColorId!==(state.calendarColorIds?.[tutor]??'');
+  const recolor=[];
+  const events=state.events.map(item=>{
+    const student=roster.find(row=>row.id===item.studentId);
+    const next=student?{...item,student:student.name}:item;
+    if(colorChanged && actualTutor(item)===tutor && typeof item.calendarPending==='boolean'){
+      recolor.push(item.id);
+      return {...next,calendarPending:true};
+    }
+    return next;
+  });
+  try {await persist({...state,roster,events,tutorNames:{...state.tutorNames,[tutor]:tutorName},
+    calendarColorIds:{...state.calendarColorIds,[tutor]:calendarColorId}},unassignedIds.size?'studentsUnassigned':'rosterSaved');}
+  catch {error.textContent='名簿を保存できませんでした。';return;}
+  tutors.find(item=>item.id===tutor).name=tutorName;
+  get('names').close();
+  render();
+  for(const id of recolor){
+    if(!await registerMeeting(id))break;
+  }
+};
+
+const statusLabels = { tentative:'仮登録', reschedule:'再提案', completed:'面談済み' };
+function needsResult(event, monthKey, now = new Date()) {
+  if (event.date.slice(0,7)!==monthKey || event.result?.trim()) return false;
+  if (event.status==='completed') return true;
+  if (event.status==='tentative' || event.status==='reschedule') return false;
+  const end = new Date(event.date+'T00:00:00+09:00').getTime()+(event.start+event.duration)*60000;
+  return end<=now.getTime();
+}
+get('missing-close').onclick=()=>get('missing-dialog').close();
+get('missing-button').onclick=()=>{
+  const list=get('missing-list');
+  list.replaceChildren();
+  const events=state.events.filter(item=>needsResult(item,dateKey(1).slice(0,7)))
+    .sort((a,b)=>a.date.localeCompare(b.date)||a.start-b.start);
+  for(const event of events) {
+    const tutor=tutors.find(item=>item.id===event.tutor);
+    const student=state.roster.find(item=>item.id===event.studentId);
+    list.append(button(Number(event.date.slice(-2))+' / '+format(event.start)+'　'+tutor.name+'　'+event.student+'　'+proxyLabel(event),()=>{
+      get('missing-dialog').close();
+      openCell(event.tutor,student,event.round,event);
+    }));
+  }
+  if(!events.length) list.append(node('p','この月に結果未入力の面談はありません。'));
+  get('missing-dialog').showModal();
+};
+
+setupShiftView();
+migrateSchedule();
+tutors.push(...(state.extraTutors??[]));
+for(const tutor of tutors) tutor.name=tutorDisplayName(state.tutorNames[tutor.id]??tutor.name);
+render();
+initPortfolioDemo();
+</script>
+</html>
