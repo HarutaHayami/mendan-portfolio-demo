@@ -97,6 +97,15 @@ textarea{width:100%;font:inherit;border:1px solid #a6b9ad;border-radius:4px;padd
 .paper-table .proxy-row th{background:#e9f0fb}
 .paper-cell.proxy-reference{background:#e9f0fb;color:#25466d;overflow-wrap:anywhere}
 .demo-intro{padding:12px 16px;background:#eaf5ef;border:1px solid #bad7c6;border-radius:10px;margin:4px 0 10px}.demo-intro p{margin:5px 0 9px}.demo-intro button{margin-right:4px}
+
+#placement{width:min(880px,calc(100vw - 24px))}
+.placement-scroll{overflow:auto;padding:4px}
+.placement-grid{display:grid;grid-template-columns:repeat(10,minmax(54px,1fr));gap:8px}
+.placement-tile{display:grid;gap:4px;text-align:left;min-height:60px;border-top:4px solid var(--placement-color,#b5c8bf)}
+.placement-tile[draggable="true"]{cursor:grab}
+.placement-tile[aria-pressed="true"],.placement-tile.drop-target{outline:2px solid #257455;background:#e3f3e9}
+.placement-tile small{font-size:11px;color:#456257}
+#placement-reserve{display:flex;gap:8px;flex-wrap:wrap}
 </style>
 <link rel="stylesheet" href="shifts.css">
 <header><h1>面談予定表</h1><button id="today-button" type="button">今日の面談</button><button id="shifts-button">勤務表</button><button id="search-button">生徒検索・履歴</button><button id="missing-button">結果未入力</button><button id="names-button">先生・生徒の登録</button><button id="hours-button" type="button">面談可能時間</button><button id="settings">チューター配置</button></header>
@@ -154,7 +163,7 @@ textarea{width:100%;font:inherit;border:1px solid #a6b9ad;border-radius:4px;padd
 <label>代理担当（任意）<select name="proxy"></select></label><label>備考<textarea name="notes" rows="2" maxlength="500"></textarea></label>
 <label>面談結果<textarea name="result" rows="2" maxlength="1000"></textarea></label>
 <footer><button class="primary">保存</button><button type="button" id="close">閉じる</button><button type="button" id="remove">面談を取り消す</button></footer></form><aside id="shift-picker"></aside></div></dialog>
-<dialog id="placement"><form id="placement-form"><h2>チューター配置</h2><p><button type="button" id="new-tutor">先生を追加</button> <button type="button" id="retire-tutor">先生を外す</button></p><div id="slots" class="setting"></div><p id="placement-error" class="error" role="alert"></p><footer><button class="primary">保存</button><button type="button" id="close-placement">閉じる</button></footer></form></dialog>
+<dialog id="placement"><form id="placement-form"><h2>チューター配置</h2><p><button type="button" id="new-tutor">先生を追加</button> <button type="button" id="retire-tutor">先生を外す</button></p><p>先生をドラッグして移動します。クリックやキーボードでは、先生と移動先を順に選びます。「保存」で反映します。</p><div class="placement-scroll"><div id="slots" class="placement-grid"></div></div><h3>未配置</h3><div id="placement-reserve"></div><p id="placement-error" class="error" role="alert"></p><footer><button class="primary">保存</button><button type="button" id="close-placement">閉じる</button></footer></form></dialog>
 <dialog id="missing-dialog"><h2>結果未入力</h2><div id="missing-list"></div><footer><button type="button" id="missing-close">閉じる</button></footer></dialog>
 <dialog id="names"><section id="teacher-picker"><h2>先生を選択</h2><div id="teacher-cells"></div><footer><button type="button" id="picker-close">閉じる</button></footer></section><form id="names-form"><h2>先生・生徒の登録</h2>
 <input id="names-tutor" type="hidden">
@@ -658,26 +667,80 @@ async function retireTutor(tutor){
   if(get('names').open){get('names').close();render();}else refreshPositions();
 }
 function refreshPositions(){get('placement').close();render();get('settings').click();}
+let placementDraft=[], placementSelection=null, placementBase='';
+function renderPlacement(focusIndex) {
+  const board=get('slots');
+  board.replaceChildren();
+  const tile=(id,index,position)=>{
+    const tutor=tutors.find(item=>item.id===id);
+    const cell=button('',()=>{
+      if(placementSelection===null || placementSelection===index){
+        placementSelection=id && placementSelection!==index?index:null;
+        renderPlacement(index);
+      }else swapPlacement(placementSelection,index);
+    },'placement-tile');
+    cell.dataset.index=String(index);
+    cell.draggable=Boolean(id);
+    cell.setAttribute('aria-pressed',String(placementSelection===index));
+    cell.setAttribute('aria-label',position+' '+(tutor?.name??'空き'));
+    cell.append(node('small',position),node('strong',tutor?.name??'空き'));
+    if(tutor)cell.style.setProperty('--placement-color',tutorColor(id));
+    cell.addEventListener('dragstart',event=>{
+      event.dataTransfer.effectAllowed='move';
+      event.dataTransfer.setData('application/x-tutor-slot',String(index));
+    });
+    cell.addEventListener('dragover',event=>{
+      if(!event.dataTransfer.types.includes('application/x-tutor-slot'))return;
+      event.preventDefault();
+      cell.classList.add('drop-target');
+    });
+    cell.addEventListener('dragleave',()=>cell.classList.remove('drop-target'));
+    cell.addEventListener('drop',event=>{
+      event.preventDefault();
+      cell.classList.remove('drop-target');
+      const source=event.dataTransfer.getData('application/x-tutor-slot');
+      if(/^\d+$/.test(source))swapPlacement(Number(source),index);
+    });
+    return cell;
+  };
+  placementDraft.forEach((id,index)=>{
+    const {row,column,centered}=tutorPosition(index);
+    const cell=tile(id,index,row+'段目 '+(centered?column-1:column)+'列目');
+    cell.style.gridRow=String(row);
+    cell.style.gridColumn=(column*2-(centered?0:1))+' / span 2';
+    board.append(cell);
+  });
+  const reserve=get('placement-reserve');
+  reserve.replaceChildren();
+  const waiting=availableTutors().filter(t=>!placementDraft.includes(t.id));
+  waiting.forEach((t,i)=>reserve.append(tile(t.id,placementDraft.length+i,'未配置')));
+  reserve.append(tile('',placementDraft.length+waiting.length,'未配置に移動'));
+  if(focusIndex!==undefined)get('placement').querySelector('[data-index="'+focusIndex+'"]')?.focus();
+}
+function swapPlacement(from,to) {
+  const waiting=availableTutors().filter(t=>!placementDraft.includes(t.id));
+  const at=index=>index<placementDraft.length?placementDraft[index]:waiting[index-placementDraft.length]?.id;
+  const moving=at(from),target=at(to);
+  if(!moving || from===to || (from>=placementDraft.length && to>=placementDraft.length))return;
+  if(to<placementDraft.length)placementDraft[to]=moving;
+  if(from<placementDraft.length)placementDraft[from]=target??'';
+  placementSelection=null;
+  renderPlacement(to);
+}
 get('settings').onclick=()=>{
   get('placement-error').textContent='';
-  const container=get('slots');
-  container.replaceChildren();
-  state.slots.forEach((_,i)=>{
-    const {row,column}=tutorPosition(i);
-    const label=node('label',row+'段目・'+column+'列目');
-    const select=node('select');
-    select.append(new Option('空き',''),...availableTutors().map(tutor=>new Option(tutor.name,tutor.id)));
-    select.value=state.slots[i]??'';
-    label.append(select);
-    container.append(label);
-  });
+  placementDraft=[...state.slots];
+  placementBase=JSON.stringify(state.slots);
+  placementSelection=null;
+  renderPlacement();
   get('placement').showModal();
 };
 get('placement-form').onsubmit=async event=>{
   event.preventDefault();
-  const slots=Array.from(get('slots').querySelectorAll('select'),select=>select.value);
+  const slots=[...placementDraft];
   const assigned=slots.filter(Boolean);
   const error=get('placement-error');
+  if(placementBase!==JSON.stringify(state.slots)){error.textContent='別の画面で配置が更新されました。開き直してください。';return;}
   if(new Set(assigned).size!==assigned.length) {error.textContent='同じ先生が複数の枠に入っています。';return;}
   if(state.events.some(item=>item.date>=localDate()&&item.status!=='completed' && (!assigned.includes(item.tutor)||!assigned.includes(actualTutor(item))))) {
     error.textContent='今後の面談が入っている先生は配置から外せません。';return;
@@ -1050,7 +1113,13 @@ function addNameRow(student) {
   kind.add(new Option('招待生','guest'));
   kind.value=student?.kind??'regular';
   row.append(name,kind);
-  if(student) {
+  if(student && !state.events.some(event=>event.studentId===student.id)){
+    row.append(button('削除',()=>{
+      name.value='';
+      name.placeholder='保存時に削除';
+      name.focus();
+    }));
+  }else if(student) {
     const toggle=button('担当から外す',()=>{
       const unassigned=row.dataset.unassigned!=='true';
       row.dataset.unassigned=String(unassigned);
@@ -1148,7 +1217,7 @@ get('names-form').onsubmit=async event=>{
 const statusLabels = { tentative:'仮登録', reschedule:'再提案', completed:'面談済み' };
 function needsResult(event, monthKey, now = new Date()) {
   if (event.date.slice(0,7)!==monthKey || event.result?.trim()) return false;
-  if (event.status==='completed') return true;
+  if (event.status==='completed') return false;
   if (event.status==='tentative' || event.status==='reschedule') return false;
   const end = new Date(event.date+'T00:00:00+09:00').getTime()+(event.start+event.duration)*60000;
   return end<=now.getTime();
