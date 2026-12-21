@@ -117,7 +117,7 @@ textarea{width:100%;font:inherit;border:1px solid #a6b9ad;border-radius:4px;padd
 <link rel="stylesheet" href="shifts.css">
 <header><h1>面談予定表</h1><button id="today-button" type="button">今日の面談</button><button id="shifts-button">勤務表</button><button id="search-button">生徒検索・履歴</button><button id="missing-button">結果未入力</button><button id="names-button">先生・生徒の登録</button><button id="hours-button" type="button">面談可能時間</button><button id="settings">チューター配置</button></header>
 <main><section class="demo-intro"><strong>採用向けデモ</strong><p>架空データで面談表・勤務表・運用ログを試せます。変更はこのブラウザーに保存します。</p><button type="button" id="demo-network">接続断を再現</button> <button type="button" id="demo-reset">デモを初期化</button> <span id="demo-indicator" role="status"></span></section><small id="shared-note" role="status"></small>
-<div class="bar"><button id="stamp-mode" type="button" aria-pressed="false">ハンコを押す</button><button id="stamp-undo" type="button" hidden>直前の押印を戻す</button><button id="overview" hidden>全体に戻る</button><button id="prev" aria-label="前の月">‹</button><strong id="month"></strong><button id="next" aria-label="次の月">›</button><span id="kind-legend"><span class="key regular">通期生</span> <span class="key guest">招待生</span></span></div>
+<div class="bar"><button id="stamp-mode" type="button" aria-pressed="false">ハンコを押す</button><button id="overview" hidden>全体に戻る</button><button id="prev" aria-label="前の月">‹</button><strong id="month"></strong><button id="next" aria-label="次の月">›</button><span id="kind-legend"><span class="key regular">通期生</span> <span class="key guest">招待生</span></span></div>
 <div id="schedule"></div>
 <footer id="school-tools" class="school-tools"><button id="school-import" type="button">校舎予定・勤務表を読み込む</button><button id="log-open" type="button" hidden>ログ管理</button></footer>
 <dialog id="log-dialog">
@@ -186,7 +186,7 @@ textarea{width:100%;font:inherit;border:1px solid #a6b9ad;border-radius:4px;padd
 <p id="shift-error" class="error" role="alert"></p>
 <footer><button class="primary">保存</button><button id="shift-close" type="button">閉じる</button></footer>
 </form></dialog>
-<script src="shifts.js"></script>
+<script src="shifts.js?v=toggle-stamp"></script>
 <script src="diagnostics.js"></script>
 <script src="demo.js"></script>
 <script>
@@ -426,7 +426,7 @@ function dayEvents(tutor,day) {
 }
 function showTutor(tutor) {
   shiftView=false;
-  stamping=false;stampUndo=[];
+  stamping=false;
   selectedTutor=tutor;
   selectedDay=dateKey(1).slice(0,7)===localDate().slice(0,7)?Number(localDate().slice(-2)):1;
   render();
@@ -449,9 +449,8 @@ function timeline() {
     colorMeeting(show,event);
     if(event.kind==='guest') show.append(guestBadge());
     show.append(node('span',(event.proxy && event.proxy!==event.tutor?'代理・':'')+event.student+' '+format(event.start)+'〜'+format(event.start+event.duration)));
-    show.disabled=stamping && event.status==='completed';
     if(event.status==='completed') show.append(node('span','済','timeline-stamp'));
-    show.setAttribute('aria-label',show.textContent+(stamping&&!show.disabled?'、ハンコを押す':''));
+    show.setAttribute('aria-label',show.textContent+(stamping?'、'+stampActionLabel(event):''));
     show.style.gridColumn=Math.floor((event.start-open)/step)+1+' / span '+Math.ceil(event.duration/step);
     show.style.gridRow=lane+2;
     show.title=show.textContent;
@@ -577,6 +576,8 @@ form.onsubmit = async event => {
   const candidate={id:editingId??crypto.randomUUID(),tutor:fields.tutor.value,date:shiftDate(editorMonth,day),student,
     kind:fields.kind.value,start:Number(fields.start.value),duration:Number(fields.duration.value),
     proxy:fields.proxy.value,status:fields.status.value,notes:fields.notes.value.trim(),result:fields.result.value.trim()};
+  const previousStatus=state.events.find(item=>item.id===editingId)?.statusBeforeStamp;
+  if(candidate.status==='completed' && previousStatus)candidate.statusBeforeStamp=previousStatus;
   let rosterEntry=state.roster.find(item=>item.id===activeStudent);
   if(!rosterEntry) rosterEntry=state.roster.find(item=>!item.unassigned && item.tutor===candidate.tutor && item.name===student);
   const newStudent=!rosterEntry;
@@ -621,7 +622,35 @@ fields.day.oninput=()=>populateTimes();
 fields.duration.onchange=()=>populateTimes();
 fields.kind.onchange=renderShiftPicker;
 fields.start.onchange=updateEnd;
-get('close').onclick=()=>get('editor').close();
+const editorDialog=get('editor');
+let initialEditorValues;
+let editorPointerStartedOutside=false;
+function editorValues() {
+  return JSON.stringify([editorMonth,...Array.from(new FormData(form).entries())]);
+}
+function dismissMeetingEditor() {
+  if(!editorDialog.open || shared.pending)return;
+  if(editorValues()!==initialEditorValues && !confirm('入力した変更を破棄して閉じますか？'))return;
+  editorDialog.close();
+}
+function isEditorBackdrop(event) {
+  if(event.target!==editorDialog)return false;
+  const {left,right,top,bottom}=editorDialog.getBoundingClientRect();
+  return event.clientX<left || event.clientX>right || event.clientY<top || event.clientY>bottom;
+}
+editorDialog.addEventListener('pointerdown',event=>{
+  editorPointerStartedOutside=isEditorBackdrop(event);
+});
+editorDialog.addEventListener('click',event=>{
+  const close=editorPointerStartedOutside && isEditorBackdrop(event);
+  editorPointerStartedOutside=false;
+  if(close)dismissMeetingEditor();
+});
+editorDialog.addEventListener('cancel',event=>{
+  event.preventDefault();
+  dismissMeetingEditor();
+});
+get('close').onclick=dismissMeetingEditor;
 
 get('remove').onclick=async()=>{
   const id=editingId;
@@ -808,24 +837,32 @@ function openCell(tutor,student,round,event) {
   fields.student.readOnly = Boolean(student);
   fields.tutor.disabled = Boolean(student);
   populateTimes(event?.start);
+  initialEditorValues=editorValues();
+  editorPointerStartedOutside=false;
 }
 let stamping=false;
-let stampUndo=[];
 async function stampMeeting(event) {
-  if(!event || event.status==='completed') return;
-  try {await persist({...state,events:state.events.map(item=>item.id===event.id?{...item,status:'completed'}:item)},'meetingCompleted');}
-  catch {alert('押印を保存できませんでした。');return;}
-  stampUndo.push({id:event.id,status:event.status??'confirmed'});
+  const current=state.events.find(item=>item.id===event?.id);
+  if(!current || shared.pending)return;
+  const {status, statusBeforeStamp, ...details}=current;
+  const removing=status==='completed';
+  const restored=['confirmed','tentative','reschedule'].includes(statusBeforeStamp)?statusBeforeStamp:'confirmed';
+  const updated=removing
+    ? {...details,status:restored}
+    : {...details,status:'completed',statusBeforeStamp:status??'confirmed'};
+  try {
+    await persist({...state,events:state.events.map(item=>item.id===current.id?updated:item)},
+      removing?'completionUndone':'meetingCompleted');
+  }catch{
+    alert(removing?'押印を取り消せませんでした。':'押印を保存できませんでした。');
+    return;
+  }
   render();
 }
-get('stamp-mode').onclick=()=>{stamping=!stamping;stampUndo=[];render();};
-get('stamp-undo').onclick=async()=>{
-  const last=stampUndo.at(-1);
-  if(!last) return;
-  try {await persist({...state,events:state.events.map(item=>item.id===last.id?{...item,status:last.status}:item)},'completionUndone');}
-  catch {alert('取り消しを保存できませんでした。');return;}
-  stampUndo.pop();render();
-};
+function stampActionLabel(event) {
+  return event.status==='completed'?'押印を取り消す':'ハンコを押す';
+}
+get('stamp-mode').onclick=()=>{stamping=!stamping;render();};
 function gapLimit(kind){return kind==='guest'?9:14;}
 function gapDays(first,last){return (Date.parse(last)-Date.parse(first))/86400000;}
 function rowAlerts(student,monthKey,today){
@@ -894,8 +931,8 @@ function paperTable(tutor,detail) {
       }
       if(event?.status==='completed') cell.setAttribute('aria-label',studentName+'、'+round+'回目、面談済み');
       if(stamping) {
-        cell.disabled=!event || reference || event.status==='completed';
-        if(event && !reference) cell.setAttribute('aria-label',studentName+'、'+round+'回目、'+(cell.disabled?'押印済み':'ハンコを押す'));
+        cell.disabled=!event || reference;
+        if(event && !reference) cell.setAttribute('aria-label',studentName+'、'+round+'回目、'+stampActionLabel(event));
       }
       if(detail && event && !reference) {
         colorMeeting(cell,event);
@@ -931,7 +968,6 @@ get('today-button').onclick=()=>{
   shiftView=false;
   todayView=!todayView;
   stamping=false;
-  stampUndo=[];
   render();
 };
 get('editor').addEventListener('close',()=>{
@@ -1007,7 +1043,7 @@ function renderToday(schedule) {
     heading.append(event.student+' ・ '+name);
     card.append(heading,node('span',time+(proxyLabel(event)?' ・ 代理':'')+(status?' ・ '+status:'')));
     card.title=card.textContent;
-    card.disabled=stamping && event.status==='completed';
+    if(stamping)card.setAttribute('aria-label',card.textContent+'、'+stampActionLabel(event));
     calendar.style.minWidth=Math.max(parseInt(calendar.style.minWidth)||0,64+columns*136)+'px';
     cards.append(card);
   }
@@ -1020,7 +1056,6 @@ function render() {
   refreshCalendarButton();
   get('stamp-mode').setAttribute('aria-pressed',String(stamping));
   get('stamp-mode').textContent=stamping?'押印を終える':'ハンコを押す';
-  get('stamp-undo').hidden=!stamping || !stampUndo.length;
   get('shifts-button').textContent=shiftView?'面談予定表に戻る':selectedTutor?'個人勤務表':'勤務表';
   get('stamp-mode').hidden=shiftView;
   const overviewHidden=shiftView || todayView || Boolean(selectedTutor);

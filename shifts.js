@@ -113,7 +113,6 @@ function setupShiftView(){
     shiftView=!shiftView;
     todayView=false;
     stamping=false;
-    stampUndo=[];
     render();
   };
   get('shift-mode').onchange=()=>get('shift-hours').hidden=get('shift-mode').value!=='work';
