@@ -21,14 +21,15 @@
 .shift-key{font-size:12px;color:#4f6257;margin:10px 0 14px}
 .shift-times{grid-template-columns:repeat(6,minmax(0,1fr))}
 .shift-times span{grid-column:1/-1}
-.shift-scroll{overflow:auto;max-height:calc(100vh - 255px);border-radius:10px;border:1px solid #cad9cf;background:white}
+.shift-scroll{overflow:auto;max-height:min(var(--shift-visible-height, 100dvh), max(150px, calc(100dvh - 220px)));border-radius:10px;border:1px solid #cad9cf;background:white}
 .shift-view table{border-spacing:0;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
 .shift-view td,.shift-view th{border-right:1px solid #dde6e0;border-bottom:1px solid #dde6e0;text-align:center;padding:1px;min-width:39px}
 .shift-view th{background:#e7f0eb;position:sticky;left:0;z-index:1}
 .shift-view thead th{top:0;left:auto;z-index:2;padding:5px}
 .shift-view thead th:first-child{left:0;z-index:3}
 .shift-view tbody th{border-left:5px solid var(--staff);background:#fff;min-width:77px}
-.shift-view table button{padding:2px 0;min-height:37px;border:0;width:100%;border-radius:4px;line-height:1.25}
+.shift-view table button{padding:1px 0;min-height:31px;border:0;width:100%;border-radius:4px;line-height:1.15}
+.shift-view thead th:has(.school-event-label){min-width:78px}
 .shift-view .working{background:color-mix(in srgb,var(--staff) 25%,white);color:#162c24}
 .shift-view table button:hover{box-shadow:inset 0 0 0 2px #194b38}
 .shift-view td.current{background:#217355}
@@ -43,7 +44,7 @@
 @media(max-width:900px){.editor-layout{grid-template-columns:1fr}#shift-picker{padding:0;border:0}.shift-times{grid-template-columns:repeat(5,1fr)}}
 @media(max-width:620px){.import-columns{grid-template-columns:1fr}#editor{padding:12px}}
 
-﻿.personal-month{display:grid;grid-template-columns:repeat(7,minmax(98px,1fr));gap:5px;text-align:center;max-width:1120px;margin:auto}
+.personal-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center;max-width:1120px;margin:auto}
 .personal-month b{padding:6px}
 .personal-month button{display:flex;flex-direction:column;align-items:start;min-height:82px;gap:4px;border-color:#d5e1da}
 .personal-month strong{font-size:13px}

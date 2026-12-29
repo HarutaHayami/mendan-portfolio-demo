@@ -24,7 +24,7 @@ function meetingSlots(date,duration){
   const id=fields.proxy.value || fields.tutor.value;
   const shift=shiftFor(date,id);
   const student=activeStudent || state.roster.find(item=>!item.unassigned && item.tutor===fields.tutor.value && item.name===fields.student.value.trim())?.id;
-  const events=state.events.filter(e=>e.id!==editingId && e.date===date);
+  const events=state.events.filter(e=>!isAbsence(e) && e.id!==editingId && e.date===date);
   const result=[];
   for(let start=Math.ceil(open/30)*30;start+duration<=close;start+=30){
     const overlapping=events.filter(e=>e.start<start+duration && start<e.start+e.duration);
@@ -43,17 +43,18 @@ function renderShiftPicker(){
   if(!tutor || !editorMonth)return;
   const heading=node('div',undefined,'shift-heading');
   const [year,number]=editorMonth.split('-').map(Number);
-  function turn(offset){
-    const next=new Date(year,number-1+offset,1);
-    editorMonth=next.getFullYear()+'-'+String(next.getMonth()+1).padStart(2,'0');
+  const monthInput=document.createElement('input');
+  monthInput.type='month';
+  monthInput.value=editorMonth;
+  monthInput.setAttribute('aria-label','勤務を表示する月');
+  monthInput.onchange=()=>{
+    if(!monthInput.value){monthInput.value=editorMonth;return;}
+    editorMonth=monthInput.value;
     fields.day.value='';
     fields.start.value='';
     populateTimes();
-  }
-  const prev=button('‹',()=>turn(-1)), next=button('›',()=>turn(1));
-  prev.setAttribute('aria-label','勤務の前月');
-  next.setAttribute('aria-label','勤務の翌月');
-  heading.append(node('strong',tutor.name+'の勤務'),prev,node('b',year+'年'+number+'月'),next);
+  };
+  heading.append(node('strong',tutor.name+'の勤務'),monthInput);
   get('date-label').textContent=number+'月の面談日';
   root.replaceChildren(heading);
   const grid=node('div',undefined,'shift-month');
@@ -82,14 +83,18 @@ function renderShiftPicker(){
     dayButton.setAttribute('aria-pressed',String(day===selected));
     if(date===today)dayButton.setAttribute('aria-current','date');
     const count=state.events.filter(e=>e.date===date && actualTutor(e)===id && e.id!==editingId).length;
-    dayButton.title=date+'　'+(closed?'休校':shiftLabel(shift))+'　面談'+count+'件';
+    const events=schoolEventsOn(date);
+    dayButton.title=date+'　'+(closed?'休校':shiftLabel(shift))+'　面談'+count+'件'+
+      (events.length?'　'+events.map(schoolEventLabel).join('、'):'');
     dayButton.setAttribute('aria-label',dayButton.title);
     dayButton.append(node('small',closed?'休校':shift?count+'件':''));
+    if(events.length)dayButton.append(node('small',[...new Set(events.map(event=>event.kind==='exam'?'模試':'HR'))].join('・'),'school-event-label'));
     grid.append(dayButton);
   }
   root.append(grid,node('p',known?'緑 空きあり　橙 要確認　赤 空きなし':'今月の勤務は未設定です。日付を選ぶと面談可能時間が表示されます。','shift-key'));
   if(!selectedDate)return;
   const selectedShift=shiftFor(selectedDate,id);
+  for(const event of schoolEventsOn(selectedDate))root.append(node('span',schoolEventLabel(event),event.kind==='exam'?'school-event-label school-exam':'school-event-label'));
   root.append(node('strong',selected+'日'+(selectedShift?'　勤務 '+shiftLabel(selectedShift):'')));
   const times=node('div',undefined,'shift-times');
   for(const slot of selectedSlots){
@@ -115,6 +120,18 @@ function setupShiftView(){
     stamping=false;
     render();
   };
+  let startedOnBackground=false;
+  const onScheduleBackground=event=>shiftView && !selectedTutor && !document.querySelector('dialog[open]') &&
+    (event.target===document.body || event.target===get('schedule') || event.target===document.querySelector('main'));
+  document.addEventListener('pointerdown',event=>{
+    startedOnBackground=event.button===0 && onScheduleBackground(event);
+  });
+  document.addEventListener('pointercancel',()=>{startedOnBackground=false;});
+  document.addEventListener('click',event=>{
+    const close=startedOnBackground && onScheduleBackground(event);
+    startedOnBackground=false;
+    if(close)get('shifts-button').click();
+  });
   get('shift-mode').onchange=()=>get('shift-hours').hidden=get('shift-mode').value!=='work';
   get('shift-close').onclick=()=>get('shift-dialog').close();
 }
@@ -125,6 +142,7 @@ function renderShiftView(schedule){
   const title=node('div',undefined,'shift-heading');
   title.append(node('h2',selectedTutor?staff[0].name+'の勤務表':'全チューターの勤務表'));
   if(selectedTutor)title.append(button('全員の勤務表',()=>{selectedTutor=null;render();}));
+  if(!selectedTutor)title.append(button('模試・HR',openSchoolEvents));
   schedule.append(title,node('p','セルを押して勤務を編集','muted'));
   if(selectedTutor){
     const tutor=staff[0];
@@ -157,6 +175,15 @@ function renderShiftView(schedule){
     const cell=node('th',String(Number(date.slice(-2))),date===today?'current':weekday===0?'sun':weekday===6?'sat':'');
     cell.append(node('small',weekdayText[weekday]));
     if(hoursForDate(date)[1]===0)cell.append(node('small','休校'));
+    for(const event of schoolEventsOn(date)){
+      const fullLabel=schoolEventLabel(event);
+      const letters=Array.from(event.title);
+      const compact=event.kind==='exam' && letters.length>5;
+      const label=node('small',compact?schoolEventLabel({...event,title:letters.slice(0,5).join('')+'…'}):fullLabel,
+        event.kind==='exam'?'school-event-label school-exam':'school-event-label');
+      if(compact){label.title=fullLabel;label.setAttribute('aria-label',fullLabel);}
+      cell.append(label);
+    }
     head.append(cell);
   }
   const body=table.createTBody();
@@ -179,6 +206,9 @@ function renderShiftView(schedule){
   }
   wrap.append(table);
   schedule.append(wrap);
+  const visibleRows=Array.from(body.rows).slice(0,6);
+  const visibleHeight=visibleRows.reduce((height,row)=>height+row.getBoundingClientRect().height,head.getBoundingClientRect().height);
+  wrap.style.setProperty('--shift-visible-height',Math.ceil(visibleHeight+wrap.offsetHeight-wrap.clientHeight)+'px');
 }
 function editShift(date,tutor){
   const shift=shiftFor(date,tutor.id);
@@ -206,7 +236,7 @@ function shiftRange(from,to){
     throw Error('出勤・退勤を5分刻みで確認してください。');
   return [start,end];
 }
-async function saveShifts(hours,changes){
+async function saveShifts(hours,changes,exams=[]){
   const shiftsByDate={...state.shiftsByDate};
   for(const {date,id,value} of changes){
     const row={...shiftsByDate[date]};
@@ -215,7 +245,8 @@ async function saveShifts(hours,changes){
     if(Object.keys(row).length)shiftsByDate[date]=row;
     else delete shiftsByDate[date];
   }
-  await persist({...state,shiftsByDate,hoursByDate:{...state.hoursByDate,...hours}},'shiftsSaved');
+  const schoolEvents=exams.length?mergeSchoolEvents(state.schoolEvents??[],exams):state.schoolEvents;
+  await persist({...state,shiftsByDate,hoursByDate:{...state.hoursByDate,...hours},schoolEvents},'shiftsSaved');
 }
 
 ﻿
@@ -240,7 +271,7 @@ function followingMonth(key){
 }
 function readSchoolSheet(rows,key,staff,sheetName,firstRow=1){
   const clean=rows.map(row=>row.map(cell=>schoolCell(cell).replace(/\s/g,'')));
-  const current={hours:[],shifts:[]}, following={hours:[],shifts:[]}, notes=new Set();
+  const current={hours:[],shifts:[],exams:[]}, following={hours:[],shifts:[],exams:[]}, notes=new Set();
   const openLabel=/^開校(時間|時刻)?$/,closeLabel=/^閉校(時間|時刻)?$/;
   const heading=clean.findIndex(row=>row.some(x=>openLabel.test(x)) && row.some(x=>closeLabel.test(x)));
   const pair=clean.findIndex(row=>row.some((v,i)=>/^出(勤|勤時間)?$/.test(v) && /^退(勤|勤時間)?$/.test(row[i+1])));
@@ -254,6 +285,7 @@ function readSchoolSheet(rows,key,staff,sheetName,firstRow=1){
      (monthOnly && +monthOnly[1]!==+key.slice(-2)))return {...current,following,notes:[sheetName+' は対象月と異なるため除外しました。']};
   const open=header.findIndex(x=>openLabel.test(x)), close=header.findIndex(x=>closeLabel.test(x));
   const status=header.findIndex(x=>['イベント','区分','休校'].includes(x));
+  const examColumns=header.flatMap((name,i)=>/模試|行事|^イベント$|^校舎予定$/.test(name)?[i]:[]);
   const columns=[];
   function addColumn(index,name,paired){
     const matches=staff.filter(t=>shiftName(t.name)===shiftName(name));
@@ -292,6 +324,13 @@ function readSchoolSheet(rows,key,staff,sheetName,firstRow=1){
     const destination=period===key?current:following;
     const source=sheetName+' '+(firstRow+Math.max(top,pair)+1+offset)+'行';
     const record=(list,values)=>list.push(Object.assign(values,{source}));
+    for(const column of examColumns){
+      const title=schoolCell(rows[Math.max(top,pair)+1+offset][column]);
+      if(title && (/模試/.test(title) || /模試/.test(header[column]))){
+        const date=shiftDate(period,day);
+        destination.exams.push({id:'excel:'+date+':'+title.replace(/\s/g,''),source:'excel',kind:'exam',date,title});
+      }
+    }
     const from=excelTime(row[open]),to=excelTime(row[close]);
     const closed=[from,to,row[status]].some(v=>/^休校(日)?$/.test(v));
     if(closed)record(destination.hours,[day,'休校']);
@@ -372,16 +411,194 @@ function schoolWorkbookRows(reader,ws){
   });
   return rows;
 }
+function importStaffing(date,hours,changes){
+  const weekday=new Date(date+'T00:00:00Z').getUTCDay();
+  const weekend=weekday===0 || weekday===6;
+  const holiday=weekend || state.hoursByDate?.[date]?.kind==='holiday';
+  const shifts={...state.shiftsByDate?.[date],...changes};
+  const [open,close]=hours?.kind==='closed'?[0,0]:hours?.kind==='custom'?[hours.start,hours.end]:hoursForDate(date);
+  const coverage=Object.values(shifts).filter(Boolean);
+  const morning=coverage.filter(([start,end])=>start<Math.min(720,close) && end>open).length;
+  const closing=coverage.filter(([start,end])=>start<close && end>=close).length;
+  const warnings=[];
+  if(open<close && closing===1)warnings.push('閉校1人');
+  if(holiday && open<Math.min(720,close) && morning===1)warnings.push('午前1人');
+  return {weekday,holiday,warnings};
+}
+
 function setupShiftImport(){
   const dialog=get('school-dialog'), target=get('school-month'), file=get('school-file');
   const hours=get('school-preview'), shifts=get('shift-preview'), status=get('school-status');
   const notes=get('shift-notes'), save=get('school-save');
   const sheet=get('sheet-name'), following=get('following-month'), include=get('include-following');
   const extraHours=get('following-hours'), extraShifts=get('following-shifts');
-  let results=[];
+  let results=[], currentExams=[], nextExams=[];
   const sourceChoice=get('hours-choice'), hoursSource=get('hours-source');
   let available=null;
   const choices=new Map();
+  const review=get('school-review'), reviewButton=get('school-review-toggle');
+  const reimport=get('school-reimport');
+  let excelLoaded=false;
+  function setReview(open){
+    review.hidden=!open;
+    reviewButton.setAttribute('aria-expanded',String(open));
+    reviewButton.textContent=open?'取り込み内容を閉じる':'取り込み内容を確認・編集';
+  }
+  reviewButton.onclick=()=>setReview(review.hidden);
+  reimport.onclick=()=>{
+    file.value='';
+    file.click();
+  };
+  const editors=new Map();
+  const currentMonth={grid:get('school-calendar'),date:get('school-selected-date'),fields:[hours,shifts]};
+  const nextMonth={grid:get('following-calendar'),date:get('following-selected-date'),fields:[extraHours,extraShifts]};
+  const calendarFor=field=>currentMonth.fields.includes(field)?currentMonth:nextMonth;
+
+  function refreshCalendar(calendar){
+    const {key,day,fields,cells}=calendar;
+    if(!key)return;
+    calendar.date.textContent=shiftDate(key,day)+' の取り込み内容';
+    const byDay=new Map();
+    const tutorIds=new Map(shiftTutors().map(tutor=>[shiftName(tutor.name),tutor.id]));
+    function summaryFor(date){
+      if(!byDay.has(date))byDay.set(date,{hours:[],shifts:{},pending:false});
+      return byDay.get(date);
+    }
+    function collect(date,values,isShift){
+      const summary=summaryFor(date);
+      const [,nameOrOpen,startOrClose,end]=values;
+      if(!isShift && nameOrOpen){
+        const start=clockMinutes(nameOrOpen), close=clockMinutes(startOrClose);
+        if(nameOrOpen==='休校')summary.hours.push({kind:'closed'});
+        else if(startOrClose && Number.isFinite(start) && Number.isFinite(close) && start<close){
+          summary.hours.push({kind:'custom',start,end:close});
+        }
+        return;
+      }
+      const id=tutorIds.get(shiftName(nameOrOpen));
+      if(!id)return;
+      if(startOrClose==='休み'){
+        summary.shifts[id]=null;
+        return;
+      }
+      try{
+        const range=shiftRange(startOrClose,end);
+        summary.shifts[id]=range;
+        return range;
+      }catch{return undefined;}
+    }
+    for(const [index,field] of fields.entries()){
+      for(const [row,inputs] of editors.get(field)?.rows??[]){
+        const date=Number(inputs[0].value);
+        row.hidden=date!==day;
+        const range=collect(date,inputs.map(input=>input.value.trim()),index===1);
+        if(index===1){
+          const weekday=new Date(shiftDate(key,date)+'T00:00:00Z').getUTCDay();
+          const holiday=weekday===0 || weekday===6 || state.hoursByDate?.[shiftDate(key,date)]?.kind==='holiday';
+          const hue=weekday===6?' saturday':weekday===0?' sunday':holiday?' holiday':' weekday';
+          row.className=range?'import-working'+hue+(range[0]<720?' morning':' afternoon'):'';
+        }
+      }
+      for(const control of choices.get(field)??[]){
+        if(!control.select.value)summaryFor(control.day).pending=true;
+        else if(control.select.value!=='skip')collect(control.day,control.select.value.split(','),index===1);
+      }
+    }
+    for(const [index,{button,detail,staff,warning}] of cells.entries()){
+      const date=index+1, info=byDay.get(date);
+      const hours=info?.hours[0];
+      const working=Object.values(info?.shifts??{}).filter(Boolean).length;
+      const {weekday,holiday,warnings}=importStaffing(shiftDate(key,date),hours,info?.shifts);
+      button.setAttribute('aria-pressed',String(date===day));
+      detail.textContent=hours?.kind==='closed'?'休校':hours?format(hours.start)+'–'+format(hours.end):'';
+      const review=info?.pending || info?.hours.length>1;
+      const alerts=review?['要確認']:info && (hours || Object.keys(info.shifts).length)?warnings:[];
+      button.className='import-day'+(weekday===6?' saturday':weekday===0?' sunday':holiday?' holiday':'')+
+        (hours?.kind==='closed'?' is-closed':working?' has-work':'')+(alerts.length?' needs-review':'');
+      staff.textContent=working?'勤務 '+working+'人':'';
+      warning.textContent=alerts.join('・');
+    }
+  }
+  function showCalendar(calendar,key){
+    calendar.key=key;
+    calendar.day=1;
+    calendar.cells=[];
+    calendar.grid.replaceChildren();
+    calendar.date.textContent='';
+    if(!key)return;
+    for(const name of weekdayText){
+      const label=document.createElement('b');
+      label.textContent=name;
+      calendar.grid.append(label);
+    }
+    for(let day=1;day<=monthLength(key);day++){
+      const button=document.createElement('button'), number=document.createElement('strong');
+      const detail=document.createElement('span'), staff=document.createElement('small'), warning=document.createElement('small');
+      warning.className='import-warning';
+      button.type='button';
+      if(day===1)button.style.gridColumnStart=new Date(key+'-01T00:00:00').getDay()+1;
+      number.textContent=String(day);
+      button.append(number,detail,staff,warning);
+      button.onclick=()=>{calendar.day=day;refreshCalendar(calendar);};
+      calendar.cells.push({button,detail,staff,warning});
+      calendar.grid.append(button);
+    }
+    refreshCalendar(calendar);
+  }
+
+  function editRows(field,rows,isShift){
+    const labels=isShift?['日','先生名','出勤・休み','退勤']:['日','開校・休校','閉校'];
+    const table=document.createElement('table');
+    table.className='import-review-table';
+    const caption=document.createElement('caption');
+    caption.textContent=field.getAttribute('aria-label');
+    const head=document.createElement('thead'), heading=document.createElement('tr');
+    for(const label of [...labels,'操作']){
+      const th=document.createElement('th');
+      th.scope='col';
+      th.textContent=label;
+      heading.append(th);
+    }
+    head.append(heading);
+    const body=document.createElement('tbody'), rowsByElement=new Map();
+    const calendar=calendarFor(field);
+    function addRow(values=[]){
+      const row=document.createElement('tr');
+      const fields=labels.map((label,index)=>{
+        const cell=document.createElement('td'), input=document.createElement('input');
+        input.type='text';
+        input.value=String(values[index]??'');
+        input.readOnly=index===0;
+        input.oninput=()=>refreshCalendar(calendar);
+        input.setAttribute('aria-label',label);
+        cell.append(input);
+        row.append(cell);
+        return input;
+      });
+      const actions=document.createElement('td'), remove=document.createElement('button');
+      remove.type='button';
+      remove.textContent='除外';
+      remove.onclick=()=>{rowsByElement.delete(row);row.remove();refreshCalendar(calendar);add.focus();};
+      actions.append(remove);
+      row.append(actions);
+      rowsByElement.set(row,fields);
+      body.append(row);
+      return fields;
+    }
+    const add=document.createElement('button');
+    add.type='button';
+    add.textContent='行を追加';
+    add.onclick=()=>{addRow([calendar.day])[1].focus();refreshCalendar(calendar);};
+    for(const row of rows)addRow(row);
+    table.append(caption,head,body);
+    field.replaceChildren(table,add);
+    editors.set(field,{rows:rowsByElement,serialize:()=>Array.from(rowsByElement.values(),fields=>{
+      const values=fields.map(input=>input.value.trim());
+      while(values.length && !values.at(-1))values.pop();
+      if(values.some(value=>/[,，]/u.test(value)))throw Error('各欄には値を1つずつ入力してください。');
+      return values.length===1?'':values.join(',');
+    }).join('\n')});
+  }
   function clearChoices(){
     choices.clear();
     get('school-conflicts').replaceChildren();
@@ -389,7 +606,7 @@ function setupShiftImport(){
   }
   function fill(rows,field,key,box,isShift){
     const {unique,conflicts,merged}=mergeSchoolRows(rows,isShift);
-    field.value=unique.map(row=>row.join(',')).join('\n');
+    editRows(field,unique,isShift);
     if(merged || conflicts.length){
       const info=document.createElement('p');
       info.textContent=(isShift?'勤務':'校舎予定')+'　同じ内容を'+merged+'件統合しました。'+
@@ -409,13 +626,14 @@ function setupShiftImport(){
       select.add(new Option('この項目を除外（下欄で手入力も可）','skip'));
       label.append(select);
       box.append(label);
-      controls.push({title,select});
+      select.onchange=()=>refreshCalendar(calendarFor(field));
+      controls.push({title,select,day:Number(first[0])});
     }
     choices.set(field,controls);
     return unique;
   }
   function resolved(field){
-    const lines=[field.value];
+    const lines=[editors.get(field)?.serialize()??''];
     for(const {title,select} of choices.get(field)||[]){
       if(!select.value){select.focus();throw Error(title+' の内容を選択してください。');}
       if(select.value!=='skip')lines.push(select.value);
@@ -428,12 +646,22 @@ function setupShiftImport(){
     available=null;
     sourceChoice.hidden=true;
     hoursSource.value='シフト';
-    hours.value=shifts.value=extraHours.value=extraShifts.value=status.textContent=notes.textContent='';
+    setReview(false);
+    excelLoaded=false;
+    reimport.hidden=true;
+    for(const [field,isShift] of [[hours,false],[shifts,true],[extraHours,false],[extraShifts,true]])editRows(field,[],isShift);
+    showCalendar(currentMonth,target.value);
+    showCalendar(nextMonth,'');
+    status.textContent=notes.textContent='';
     include.checked=false;
     following.hidden=true;
     get('sheet-choice').hidden=true;
     sheet.replaceChildren(new Option('全シート','all'));
     results=[];
+    currentExams=[];
+    nextExams=[];
+    get('school-exams').replaceChildren();
+    get('following-exams').replaceChildren();
   }
   function preview(){
     let selected=sheet.value==='all'?results:[results[Number(sheet.value)]];
@@ -463,14 +691,31 @@ function setupShiftImport(){
     fill(nextHours,extraHours,next,extra,false);
     fill(nextStaff,extraShifts,next,extra,true);
     include.checked=false;
-    following.hidden=!nextHours.length && !nextStaff.length;
+    currentExams=[...new Map(selected.flatMap(r=>r.exams).map(exam=>[exam.id,exam])).values()];
+    nextExams=[...new Map(selected.flatMap(r=>r.following.exams).map(exam=>[exam.id,exam])).values()];
+    for(const [id,exams] of [['school-exams',currentExams],['following-exams',nextExams]]){
+      const root=get(id);
+      root.replaceChildren();
+      if(exams.length){
+        const list=document.createElement('ul');
+        for(const exam of exams){
+          const item=document.createElement('li');
+          item.textContent=exam.date+' '+exam.title;
+          list.append(item);
+        }
+        root.append(list);
+      }
+    }
+    following.hidden=!nextHours.length && !nextStaff.length && !nextExams.length;
+    showCalendar(currentMonth,target.value);
+    showCalendar(nextMonth,following.hidden?'':next);
     const [year,month]=followingMonth(target.value).split('-');
-    const days=[...new Set([...nextHours,...nextStaff].map(row=>row[0]))];
-    get('following-label').textContent=year+'年'+Number(month)+'月分（'+days.length+'日分）も一緒に保存する';
+    const days=new Set([...nextHours,...nextStaff].map(row=>Number(row[0])));
+    for(const exam of nextExams)days.add(Number(exam.date.slice(-2)));
+    get('following-label').textContent=year+'年'+Number(month)+'月分（'+days.size+'日分）も一緒に保存する';
     notes.textContent=[...new Set(selected.flatMap(r=>r.notes))].join(' ');
-    const works=staff.filter(row=>row.length===4);
-    status.textContent=entries.length||staff.length||days.length||box.childElementCount?
-      target.value+' の入力欄（選択分を除く） 校舎予定 '+entries.length+'日、勤務 '+works.length+'件、休み '+(staff.length-works.length)+'件。全員の出退勤が空の日は勤務を更新しません。勤務記載日の空欄は休みです。':
+    status.textContent=entries.length||staff.length||currentExams.length||days.size||box.childElementCount?
+      'Excelを読み込みました。取り込み内容を確認してから保存してください。':
       '対象月の予定を読み取れませんでした。「開校時間」「閉校時間」と、先生名の下の「出」「退」を確認してください。';
   }
   sheet.onchange=preview;
@@ -482,8 +727,8 @@ function setupShiftImport(){
     save.disabled=false;
   }
   get('school-import').onclick=()=>{
+    target.value=target.value||nextSchoolMonth();
     reset();
-    target.value=nextSchoolMonth();
     dialog.showModal();
   };
   get('school-close').onclick=()=>dialog.close();
@@ -507,35 +752,71 @@ function setupShiftImport(){
         const ref=workbook.Sheets[name]['!ref'];
         const result=readSchoolSheet(rows,key,paired && name==='勤務可能'?[]:shiftTutors(),name,ref?reader.utils.decode_range(ref).s.r+1:1);
         if(paired && name==='勤務可能'){available=result;continue;}
-        if(result.hours.length || result.shifts.length || result.following.hours.length || result.following.shifts.length)
+        if(result.hours.length || result.shifts.length || result.exams.length || result.following.hours.length || result.following.shifts.length || result.following.exams.length)
           sheet.add(new Option(name,String(results.length)));
         results.push(result);
       }
       get('sheet-choice').hidden=sheet.options.length<=2;
       preview();
+      excelLoaded=true;
+      reimport.hidden=false;
     }catch{if(request===generation)status.textContent='Excelの形式と通信状態を確認してください。';}
     finally{if(request===generation)save.disabled=false;}
   };
   get('school-form').onsubmit=async event=>{
     event.preventDefault();
     if(save.disabled)return;
+    if(review.hidden){
+      setReview(true);
+      status.textContent='反映する内容を確認し、必要に応じて修正してから保存してください。';
+      reviewButton.focus();
+      return;
+    }
     const key=target.value;
     try{
       const entries=parseSchoolHours(resolved(hours),key);
       const changes=parseShiftPreview(resolved(shifts),key);
       let period=key;
+      const exams=[...currentExams];
       if(!following.hidden && include.checked){
         const next=followingMonth(key);
         Object.assign(entries,parseSchoolHours(resolved(extraHours),next));
         changes.push(...parseShiftPreview(resolved(extraShifts),next));
         period+='・'+next;
+        exams.push(...nextExams);
       }
-      if(!Object.keys(entries).length && !changes.length)throw Error('取り込む内容を入力してください。');
-      const updated=changes.filter(c=>shiftFor(c.date,c.id)!==undefined && JSON.stringify(shiftFor(c.date,c.id))!==JSON.stringify(c.value));
-      const count=Object.keys(entries).filter(date=>state.hoursByDate?.[date]).length;
-      if((count || updated.length) && !confirm(period+' の登録済みの校舎予定'+count+'日、勤務設定'+updated.length+'件を更新しますか？'))return;
+      if(!Object.keys(entries).length && !changes.length && !exams.length)throw Error('取り込む内容を入力してください。');
+      const updated=changes.filter(({date,id,value})=>{
+        const previous=shiftFor(date,id);
+        return previous!==undefined && JSON.stringify(previous)!==JSON.stringify(value);
+      });
+      const updatedHours=Object.entries(entries).filter(([date,next])=>{
+        const previous=state.hoursByDate?.[date];
+        return previous && (previous.kind!==next.kind || previous.start!==next.start || previous.end!==next.end);
+      }).map(([date])=>date);
+      const listDates=dates=>[...new Set(dates)].sort().join('、');
+      const overwrite=[
+        updatedHours.length && '開閉校・休校（'+updatedHours.length+'日） '+listDates(updatedHours),
+        updated.length && '勤務（'+updated.length+'件） '+listDates(updated.map(({date})=>date))
+      ].filter(Boolean).join('\n');
+      const shiftsByDay=new Map();
+      for(const {date,id,value} of changes){
+        if(!shiftsByDay.has(date))shiftsByDay.set(date,{});
+        shiftsByDay.get(date)[id]=value;
+      }
+      const affected=[...new Set([...Object.keys(entries),...shiftsByDay.keys()])].sort();
+      const warnings=affected.flatMap(date=>{
+        const {warnings}=importStaffing(date,entries[date],shiftsByDay.get(date));
+        return warnings.length?[date+' '+warnings.join('・')]:[];
+      });
+      if(excelLoaded || overwrite || warnings.length){
+        const summary=period+' の内容を共有予定表に反映しますか？';
+        const skipped=notes.textContent?'\n\n除外された項目は取り込み画面で確認できます。':'';
+        const staffing=warnings.length?'\n\n勤務人数の警告\n'+warnings.join('\n'):'';
+        if(!confirm(summary+(overwrite?'\n\n上書きされる日付\n'+overwrite:'')+staffing+skipped))return;
+      }
       save.disabled=true;
-      await saveShifts(entries,changes);
+      await saveShifts(entries,changes,exams);
       month=new Date(key+'-01T00:00:00');
       todayView=false;
       showTutor(null);

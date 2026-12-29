@@ -8,8 +8,8 @@ const diagnosticLabels={
   syncDisconnected:'Firebase接続断',
   syncReconnected:'Firebase再接続',
   syncFailed:'予定表の同期エラー',
-  calendarFailed:'Googleカレンダー反映エラー',
-  calendarConnectFailed:'Googleカレンダー接続エラー'
+  calendarFailed:'デモカレンダー反映エラー',
+  calendarConnectFailed:'デモカレンダー接続エラー'
 };
 function readDiagnosticStorage(key){
   try{return JSON.parse(localStorage.getItem(key));}catch{return null;}
