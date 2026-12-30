@@ -9,13 +9,13 @@ function initPortfolioDemo(){
   }));
   const events=roster.slice(0,4).map((student,i)=>({
     id:'demo-meeting-'+i,studentId:student.id,tutor:student.tutor,student:student.name,
-    kind:student.kind,date,round:1,start:1020+i*30,duration:30,status:i===0?'completed':'confirmed',
+    kind:student.kind,date,start:1020+i*30,duration:30,status:i===0?'completed':'confirmed',
     result:i===0?'次回までに学習計画を見直す。':''
   }));
   for(const [index,daysBack] of [[0,7],[4,21]]){
     const student=roster[index], past=pastDate(daysBack);
     events.push({id:'demo-past-'+index,studentId:student.id,tutor:student.tutor,student:student.name,
-      kind:student.kind,date:past,round:index===0 && past.slice(0,7)===date.slice(0,7)?2:1,
+      kind:student.kind,date:past,
       start:1080,duration:30,status:'completed',result:'前回の学習計画と進捗を確認。'});
   }
   const sameMonthPast=days=>dateKey(Math.max(1,Number(date.slice(-2))-days));
@@ -32,9 +32,15 @@ function initPortfolioDemo(){
   for(const [index,meetingDate,start,status,result] of additional){
     const student=roster[index];
     if(meetingDate===date && status!=='confirmed' && status!=='tentative')continue;
-    const round=1+events.filter(event=>event.studentId===student.id && event.date.slice(0,7)===meetingDate.slice(0,7)).length;
     events.push({id:'demo-extra-'+index+'-'+status,studentId:student.id,tutor:student.tutor,
-      student:student.name,kind:student.kind,date:meetingDate,round,start,duration:30,status,result});
+      student:student.name,kind:student.kind,date:meetingDate,start,duration:30,status,result});
+  }
+  events.sort((a,b)=>a.date.localeCompare(b.date) || a.start-b.start);
+  const roundsByStudentMonth=new Map();
+  for(const event of events){
+    const studentMonth=event.studentId+':'+event.date.slice(0,7);
+    event.round=(roundsByStudentMonth.get(studentMonth)??0)+1;
+    roundsByStudentMonth.set(studentMonth,event.round);
   }
   const shifts=Object.fromEntries(Array.from({length:daysInMonth()},(_,i)=>[
     dateKey(i+1),Object.fromEntries(tutors.map(({id})=>[id,i%3===0 && dateKey(i+1)!==date?null:[1020,1260]]))
@@ -45,7 +51,7 @@ function initPortfolioDemo(){
   ];
   const defaults={...state,events,roster,schoolEvents,shiftsByDate:shifts,
     hoursByDate:{[date]:{kind:'custom',start:840,end:1320}}};
-  const seed={fixtureVersion:2,schedule:{revision:1,payload:JSON.stringify(defaults)},operationLogs:{
+  const seed={fixtureVersion:3,schedule:{revision:1,payload:JSON.stringify(defaults)},operationLogs:{
     example:{action:'meetingAdded',at:now-90000,account:'デモ利用者'}
   },operationalDiagnostics:{
     sample1:{kind:'syncDisconnected',occurredAt:now-240000,receivedAt:now-180000},
