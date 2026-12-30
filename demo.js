@@ -18,6 +18,24 @@ function initPortfolioDemo(){
       kind:student.kind,date:past,round:index===0 && past.slice(0,7)===date.slice(0,7)?2:1,
       start:1080,duration:30,status:'completed',result:'前回の学習計画と進捗を確認。'});
   }
+  const sameMonthPast=days=>dateKey(Math.max(1,Number(date.slice(-2))-days));
+  const additional=[
+    [1,sameMonthPast(8),1020,'completed','苦手分野の復習を終え、次回の学習方針を確認。'],
+    [2,sameMonthPast(3),1110,'completed','模試の結果を振り返り、次回までの目標を決定。'],
+    [5,sameMonthPast(13),1050,'completed','次回までに英単語を毎日復習する。'],
+    [5,date,1200,'confirmed',''],
+    [6,sameMonthPast(2),1020,'absenceNotice',''],
+    [7,sameMonthPast(5),1140,'completed','数学の演習計画を見直した。'],
+    [8,date,1170,'tentative',''],
+    [9,sameMonthPast(10),1050,'completed','解き直しの進捗を確認。']
+  ];
+  for(const [index,meetingDate,start,status,result] of additional){
+    const student=roster[index];
+    if(meetingDate===date && status!=='confirmed' && status!=='tentative')continue;
+    const round=1+events.filter(event=>event.studentId===student.id && event.date.slice(0,7)===meetingDate.slice(0,7)).length;
+    events.push({id:'demo-extra-'+index+'-'+status,studentId:student.id,tutor:student.tutor,
+      student:student.name,kind:student.kind,date:meetingDate,round,start,duration:30,status,result});
+  }
   const shifts=Object.fromEntries(Array.from({length:daysInMonth()},(_,i)=>[
     dateKey(i+1),Object.fromEntries(tutors.map(({id})=>[id,i%3===0 && dateKey(i+1)!==date?null:[1020,1260]]))
   ]));
@@ -27,7 +45,7 @@ function initPortfolioDemo(){
   ];
   const defaults={...state,events,roster,schoolEvents,shiftsByDate:shifts,
     hoursByDate:{[date]:{kind:'custom',start:840,end:1320}}};
-  const seed={schedule:{revision:1,payload:JSON.stringify(defaults)},operationLogs:{
+  const seed={fixtureVersion:2,schedule:{revision:1,payload:JSON.stringify(defaults)},operationLogs:{
     example:{action:'meetingAdded',at:now-90000,account:'デモ利用者'}
   },operationalDiagnostics:{
     sample1:{kind:'syncDisconnected',occurredAt:now-240000,receivedAt:now-180000},
@@ -35,17 +53,21 @@ function initPortfolioDemo(){
     sample3:{kind:'calendarFailed',occurredAt:now-120000,receivedAt:now-120000},
     sample4:{kind:'saveOk',occurredAt:now-90000,receivedAt:now-90000,elapsedMs:240}
   }};
-  let memory=readDiagnosticStorage(key)??seed;
+  const stored=readDiagnosticStorage(key);
+  let memory=stored && (stored.fixtureVersion===seed.fixtureVersion || stored.schedule.revision>1)?stored:seed;
   function current(){return readDiagnosticStorage(key)??memory;}
   function save(data){memory=data;writeDiagnosticStorage(key,data);}
+  const withStoreLock=operation=>navigator.locks?.request(key,operation)??operation();
   const db={
     ref:(_,path)=>path,
     serverTimestamp:()=>Date.now(),
     async set(path,value){
-      const [collection,id]=path.split('/');
-      const data=current();
-      data[collection][id]=value;
-      save(data);
+      return withStoreLock(()=>{
+        const [collection,id]=path.split('/');
+        const data=current();
+        data[collection][id]=value;
+        save(data);
+      });
     },
     orderByChild:field=>field,
     limitToLast:count=>count,
@@ -55,17 +77,19 @@ function initPortfolioDemo(){
       return {forEach:visit=>rows.forEach(row=>visit({val:()=>row}))};
     },
     async runTransaction(_,update){
-      const data=current(),next=update(data.schedule);
-      if(!next)return {committed:false};
-      data.schedule=next;
-      save(data);
-      return {committed:true,snapshot:{val:()=>next}};
+      return withStoreLock(()=>{
+        const data=current(),next=update(data.schedule);
+        if(!next)return {committed:false,snapshot:{val:()=>data.schedule}};
+        data.schedule=next;
+        save(data);
+        return {committed:true,snapshot:{val:()=>next}};
+      });
     }
   };
   logConnection={auth:{currentUser:{uid:logOwnerUid,email:'デモ利用者'}},db};
   shared.sdk=db;
   shared.online=true;
-  save(memory);
+  if(memory===seed)save(memory);
   setupDemoCalendar();
   applyShared(memory.schedule);
   get('log-open').hidden=false;

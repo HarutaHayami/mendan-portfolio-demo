@@ -313,7 +313,7 @@ textarea{width:100%;font:inherit;border:1px solid #a6b9ad;border-radius:4px;padd
 </form></dialog>
 <script src="shifts.js?v=20261229"></script>
 <script src="diagnostics.js?v=1"></script>
-<script src="demo.js?v=20261229"></script>
+<script src="demo.js?v=portfolio-concurrency"></script>
 <script>
 "use strict";
 const get = id => document.getElementById(id);
@@ -327,6 +327,7 @@ function tutorPosition(index) {
 let selectedTutor = null;
 let selectedDay = 1;
 let editingId = null;
+let editorSchedule;
 let activeStudent = null;
 let activeRound = null;
 const today = new Date();
@@ -453,7 +454,7 @@ function applyShared(record) {
   tutors.splice(0,tutors.length,...baseTutors.map(t=>({...t})),...(state.extraTutors??[]).map(t=>({...t})));
   for(const tutor of tutors) tutor.name=tutorDisplayName(state.tutorNames?.[tutor.id]??tutor.name);
   if(!state.slots.includes(selectedTutor)) selectedTutor=null;
-  fields.tutor.replaceChildren(...tutors.map(t=>new Option(t.name,t.id)));
+  if(!get('editor').open)fields.tutor.replaceChildren(...tutors.map(t=>new Option(t.name,t.id)));
   render();
 }
 const logOwnerUid='portfolio-demo';
@@ -496,25 +497,88 @@ async function refreshLogs(){
     if(get('log-mode').value===mode)status.textContent='ログを取得できませんでした。接続と閲覧権限を確認してください。';
   }
 }
-async function persist(next,action) {
+const saveConflictMessage='別の端末で更新されました。最新の予定を確認してください。';
+const studentConflictMessage='別の端末でこの生徒の予定が更新されました。画面を閉じて、最新の予定を開き直してください。';
+
+function sameStudentSchedule(first,second,studentId,ignoreCalendar=false){
+  function snapshot(schedule){
+    const meetings=schedule.events.filter(event=>event.studentId===studentId).map(event=>{
+      if(!ignoreCalendar)return event;
+      const {calendarPending,calendarExistingId,...meeting}=event;
+      return meeting;
+    }).sort((a,b)=>a.id.localeCompare(b.id));
+    return JSON.stringify([schedule.roster.find(student=>student.id===studentId),meetings]);
+  }
+  return snapshot(first)===snapshot(second);
+}
+
+function mergeStudentSchedule(base,latest,next,{studentId,reservation,calendarDeleteId}){
+  if(!Array.isArray(latest.events) || !Array.isArray(latest.roster))return;
+  const beforeStudent=base.roster.find(student=>student.id===studentId);
+  const afterStudent=next.roster.find(student=>student.id===studentId);
+  if(studentId && !sameStudentSchedule(base,latest,studentId))return;
+  if(!beforeStudent && afterStudent && latest.roster.some(student=>!student.unassigned &&
+    student.tutor===afterStudent.tutor && student.name===afterStudent.name))return;
+
+  const changedEvents=new Map(next.events.filter(event=>studentId && event.studentId===studentId)
+    .map(event=>[event.id,event]));
+  const events=latest.events.flatMap(event=>{
+    if(!studentId || event.studentId!==studentId)return [event];
+    if(!changedEvents.has(event.id))return [];
+    const updated=changedEvents.get(event.id);
+    changedEvents.delete(event.id);
+    return [updated];
+  });
+  events.push(...changedEvents.values());
+  if(reservation){
+    const date=reservation.date;
+    if(conflicts(reservation,events)>=2 ||
+       JSON.stringify(base.hoursByDate?.[date])!==JSON.stringify(latest.hoursByDate?.[date]) ||
+       [reservation.tutor,actualTutor(reservation)].some(tutor=>base.slots.includes(tutor) && !latest.slots.includes(tutor)))return;
+  }
+
+  const beforeDeletes=new Set(base.calendarDeletes??[]);
+  const afterDeletes=new Set(next.calendarDeletes??[]);
+  const allowedDeletes=new Set(calendarDeleteId?[calendarDeleteId]:
+    [...base.events,...next.events].filter(event=>event.studentId===studentId).map(event=>event.id));
+  const calendarDeletes=new Set(latest.calendarDeletes??[]);
+  for(const id of allowedDeletes){
+    if(beforeDeletes.has(id) && !afterDeletes.has(id))calendarDeletes.delete(id);
+    if(!beforeDeletes.has(id) && afterDeletes.has(id))calendarDeletes.add(id);
+  }
+  const roster=beforeStudent
+    ?latest.roster.map(student=>student.id===studentId?afterStudent:student).filter(Boolean)
+    :afterStudent?[...latest.roster,afterStudent]:latest.roster;
+  return {...latest,events,roster,calendarDeletes:[...calendarDeletes]};
+}
+
+async function persist(next,action,scope) {
   if(!shared.online||shared.pending||!shared.revision){
     if(action && !shared.online)queueDiagnostic('saveOffline');
     throw Error('接続を確認してください。');
   }
   const began=performance.now();
   const expected=shared.revision;
+  const base=state;
   const writeId=crypto.randomUUID();
   shared.writeId=writeId;
   shared.pending=true;
   try {
-    const payload=JSON.stringify(next);
     const result=await shared.sdk.runTransaction(shared.ref,current=>{
-      if(current?.revision!==expected) return;
-      return {revision:expected+1,payload,writeId};
+      if(!current || current.revision<expected)return;
+      const updated=scope
+        ?mergeStudentSchedule(base,JSON.parse(current.payload),next,scope)
+        :current.revision===expected?next:undefined;
+      if(!updated)return;
+      return {revision:current.revision+1,payload:JSON.stringify(updated),writeId};
     },{applyLocally:false});
     if(!result.committed){
       if(action)queueDiagnostic('saveConflict');
-      throw Error('別の端末で更新されました。最新の予定を確認してください。');
+      const latest=result.snapshot.val();
+      if(scope?.studentId && latest && !sameStudentSchedule(base,JSON.parse(latest.payload),scope.studentId)){
+        throw Error(studentConflictMessage);
+      }
+      throw Error(saveConflictMessage);
     }
     if(action)queueDiagnostic('saveOk',performance.now()-began);
     applyShared(result.snapshot.val());
@@ -614,6 +678,7 @@ function openEditor(tutor,day,event) {
   fields.tutor.disabled=false;
   fields.tutor.replaceChildren(...tutors.filter(t=>state.slots.includes(t.id)||t.id===tutor).map(item=>new Option(item.name,item.id)));
   editingId=event?.id??null;
+  editorSchedule=state;
   setupMeetingReview(null,event);
   get('date-label').textContent=monthLabel()+'の日付';
   get('remove').hidden=!event;
@@ -676,7 +741,10 @@ form.onsubmit = async event => {
   const error=get('error');
   error.textContent='';
   const previous=state.events.find(item=>item.id===editingId);
-  if(isAbsence(previous))return;
+  if(editingId && (!previous || isAbsence(previous))){
+    error.textContent=studentConflictMessage;
+    return;
+  }
   const day=Number(fields.day.value);
   if(!Number.isInteger(day)||day<1||day>monthLength(editorMonth)) {error.textContent='この月にある日付を入力してください。';return;}
   if(!fields.start.value){error.textContent='開始時刻を選択してください。';return;}
@@ -689,6 +757,10 @@ form.onsubmit = async event => {
   if(candidate.status==='completed' && previousStatus)candidate.statusBeforeStamp=previousStatus;
   let rosterEntry=state.roster.find(item=>item.id===(activeStudent??previous?.studentId));
   if(!rosterEntry) rosterEntry=state.roster.find(item=>!item.unassigned && item.tutor===candidate.tutor && item.name===student);
+  if(rosterEntry && editorSchedule && !sameStudentSchedule(editorSchedule,state,rosterEntry.id,true)){
+    error.textContent=studentConflictMessage;
+    return;
+  }
   const newStudent=!rosterEntry;
   rosterEntry ??= {id:crypto.randomUUID(),tutor:candidate.tutor,name:student,kind:candidate.kind};
   candidate.studentId=rosterEntry.id;
@@ -735,8 +807,8 @@ form.onsubmit = async event => {
     events.push(absenceRecord(previous,fields.absence.value));
     calendarDeletes=queueCalendarCancellation(previous,calendarDeletes);
   }
-  try {await persist({...state,roster:newStudent?[...state.roster,rosterEntry]:state.roster,events:[...events,candidate],calendarDeletes},editingId?'meetingUpdated':'meetingAdded');}
-  catch {error.textContent='保存できませんでした。接続状態やブラウザーの保存設定を確認してください。';return;}
+  try {await persist({...state,roster:newStudent?[...state.roster,rosterEntry]:state.roster,events:[...events,candidate],calendarDeletes},editingId?'meetingUpdated':'meetingAdded',{studentId:candidate.studentId,reservation:candidate});}
+  catch (saveError){error.textContent=saveError.message;return;}
   month=new Date(editorMonth+'-01T00:00:00');
   selectedDay=day;
   get('editor').close();
@@ -803,7 +875,7 @@ function queueCalendarCancellation(event,deletes=state.calendarDeletes??[]){
 }
 async function recordAbsence(event,status){
   const calendarDeletes=isAbsence(event)?state.calendarDeletes??[]:queueCalendarCancellation(event);
-  await persist({...state,events:state.events.map(item=>item.id===event.id?absenceRecord(item,status):item),calendarDeletes},'meetingUpdated');
+  await persist({...state,events:state.events.map(item=>item.id===event.id?absenceRecord(item,status):item),calendarDeletes},'meetingUpdated',{studentId:event.studentId});
   if(!isAbsence(event) && !event.calendarExistingId)await deleteCalendarMeeting(event.id);
   if(event.calendarExistingId)note.textContent='欠席を記録しました。デモカレンダーの手入力予定は、必要に応じて取り消してください。';
   render();
@@ -818,7 +890,7 @@ async function undoAbsence(event){
     throw Error('元の時刻に重なる面談があります。時刻を確認してから欠席ハンコを取り消してください。');
   }
   const calendarDeletes=(state.calendarDeletes??[]).filter(id=>id!==event.id);
-  await persist({...state,events:state.events.map(item=>item.id===event.id?restored:item),calendarDeletes},'meetingUpdated');
+  await persist({...state,events:state.events.map(item=>item.id===event.id?restored:item),calendarDeletes},'meetingUpdated',{studentId:event.studentId,reservation:restored});
   await registerMeeting(event.id);
   render();
 }
@@ -836,6 +908,7 @@ get('absence-form').onsubmit=async submit=>{
   const status=get('absence-kind').value;
   if(!event || !isAbsence({status}))return;
   try{
+    if(editorSchedule && !sameStudentSchedule(editorSchedule,state,event.studentId,true))throw Error(studentConflictMessage);
     await recordAbsence(event,status);
     get('absence-dialog').close();
     get('editor').close();
@@ -1043,7 +1116,7 @@ async function stampMeeting(event) {
     : {...details,status:'completed',statusBeforeStamp:status??'confirmed'};
   try {
     await persist({...state,events:state.events.map(item=>item.id===current.id?updated:item)},
-      removing?'completionUndone':'meetingCompleted');
+      removing?'completionUndone':'meetingCompleted',{studentId:current.studentId});
   }catch{
     alert(removing?'押印を取り消せませんでした。':'押印を保存できませんでした。');
     return;
